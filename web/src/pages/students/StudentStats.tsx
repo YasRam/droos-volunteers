@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { useMemo } from 'react'
+import { Cake } from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { FeedbackDue } from '@/pages/Stats'
 import { Link } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { Card, Empty, PageHeader, Spinner, Stat } from '@/components/ui'
-import { sdb, useCurrentTerm, useGrades, useMarks, useStudents } from '@/lib/students'
+import { daysToBirthday, sdb, useCurrentTerm, useGrades, useMarks, useStudents } from '@/lib/students'
 
 interface Att { student_id: string; mark: string; session: { on_date: string; takes_attendance: boolean; status: string } }
 
@@ -120,6 +121,7 @@ export default function StudentStats() {
             </table>
           )}
         </Card>
+        <Birthdays list={students.data ?? []} />
         <ExpiringIds compact />
         <div>
           <h2 className="mb-2 font-bold">طلاب محتاجين فيد باك</h2>
@@ -221,5 +223,42 @@ export function ExpiringIds({ compact = false }: { compact?: boolean }) {
       <PageHeader title="بطايق قربت تخلص" subtitle="بطاقة ولي الأمر أو الأب أو الأم اللي انتهت أو هتنتهي خلال 3 شهور. ولي الأمر بيوصله إشعار يبعت البطاقة الجديدة." />
       <Card>{body}</Card>
     </>
+  )
+}
+
+/** Students (this term) whose birthday is in the coming two weeks. */
+function Birthdays({ list }: { list: { id: string; full_name: string; birth_date: string | null; enrollment?: { grade: string } | null }[] }) {
+  const [open, setOpen] = useState(true)
+  const soon = list
+    .filter((s) => s.enrollment)
+    .map((s) => ({ ...s, days: daysToBirthday(s.birth_date) }))
+    .filter((s): s is typeof s & { days: number } => s.days !== null && s.days <= 14)
+    .sort((a, b) => a.days - b.days)
+  if (!soon.length) return null
+  const today = soon.filter((s) => s.days === 0)
+  return (
+    <Card className="bg-pink-50 ring-pink-200">
+      <button type="button" className="flex w-full flex-wrap items-center gap-2 text-start" onClick={() => setOpen(!open)}>
+        <Cake className="size-5 text-pink-600" />
+        <span className="font-bold">أعياد ميلاد الطلاب</span>
+        <span className="text-sm text-muted">
+          {today.length ? `النهارده: ${today.map((s) => s.full_name.split(' ')[0]).join('، ')} · ` : ''}
+          {soon.length} خلال أسبوعين
+        </span>
+        <span className="ms-auto text-xs text-brand-700">{open ? 'إخفاء' : 'عرض'}</span>
+      </button>
+      {open && (
+        <ul className="mt-2 grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
+          {soon.map((s) => (
+            <li key={s.id} className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-1.5 text-sm">
+              <Link to={`/students/${s.id}`} className="truncate font-semibold hover:underline">{s.full_name}</Link>
+              <span className="shrink-0 text-xs text-muted">
+                {s.enrollment?.grade} · {s.days === 0 ? 'النهارده 🎂' : s.days === 1 ? 'بكرة' : `بعد ${s.days} يوم`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   )
 }
