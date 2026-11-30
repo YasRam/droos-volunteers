@@ -1,3 +1,4 @@
+import { FORM_HEAD } from './studentTemplate'
 /**
  * Reads the students' workbook (the Google Sheet downloaded as .xlsx) into the payload of
  * students.import_sheet. Everything happens in the browser; nothing is uploaded but the result.
@@ -46,6 +47,8 @@ export interface SheetReport {
   duplicateForms: number
   unknownMarks: string[]
   skipped: string[]                                       // sheets it did not understand
+  missingColumns: string[]                                // known columns of «بيانات الطلاب» not in the file
+  unknownColumns: string[]                                // columns it does not know (ignored)
 }
 export interface SheetPayload {
   term: { name: string; starts_on: string; ends_on: string }
@@ -235,7 +238,7 @@ export async function readStudentWorkbook(
 
   const report: SheetReport = {
     grades: [], rosterOnly: [], fuzzy: [], formOnly: 0, waiting: 0, guessedDates: [], badNationalIds: 0,
-    duplicateForms: 0, unknownMarks: [], skipped: [],
+    duplicateForms: 0, unknownMarks: [], skipped: [], missingColumns: [], unknownColumns: [],
   }
   const termYear = +term.starts_on.slice(0, 4)
 
@@ -244,10 +247,16 @@ export async function readStudentWorkbook(
   const formWs = wb.worksheets.find((w) => normName(w.name) === normName('بيانات الطلاب'))
   if (formWs) {
     const g = grid(formWs)
-    const hi = g.findIndex((r) => r[0] === 'طابع زمني')
+    const hi = g.findIndex((r) => r.some((c) => c?.trim() === 'اسم الطالب'))
+    if (hi < 0) throw new Error('شيت «بيانات الطلاب» مفيهوش صف العناوين (اسم الطالب، المرحلة الدراسية ...). نزّل الشيت الفاضي وانسخ البيانات تحت عناوينه.')
     if (hi >= 0) {
-      const head = g[hi]
-      form = g.slice(hi + 1).filter((r) => r[1]).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ''])))
+      const head = g[hi].map((h) => (h ?? '').trim())
+      const need = ['اسم الطالب', 'المرحلة الدراسية']
+      const lacking = need.filter((h) => !head.includes(h))
+      if (lacking.length) throw new Error('الأعمدة دي لازم تبقى في «بيانات الطلاب»: ' + lacking.join('، '))
+      report.missingColumns = FORM_HEAD.filter((h) => !head.includes(h))
+      report.unknownColumns = head.filter((h) => h && !FORM_HEAD.includes(h))
+      form = g.slice(hi + 1).filter((r) => r[head.indexOf('اسم الطالب')]?.trim()).map((r) => Object.fromEntries(head.map((h, i) => [h, r[i] ?? ''])))
     }
   }
   // one row a student: the last answer wins

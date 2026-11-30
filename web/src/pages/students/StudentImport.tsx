@@ -9,7 +9,8 @@ import { readStudentWorkbook, type SheetPayload, type SheetReport } from '@/lib/
 import { sdb, useCurrentTerm, useGrades, useMarks } from '@/lib/students'
 import { downloadStudentTemplate } from '@/lib/studentTemplate'
 
-type Result = Record<string, number | boolean>
+type Failed = { kind: string; name: string; grade?: string | null; reason: string }
+type Result = Record<string, number | boolean> & { failed?: Failed[] }
 
 const LABELS: [string, string][] = [
   ['students_new', 'طلاب جداد'],
@@ -51,7 +52,8 @@ export default function StudentImport() {
       setParsed({ name: f.name, ...r })
       run.mutate({ payload: r.payload, apply: false })
     } catch (e) {
-      toastError({ message: `مقدرتش أقرا الملف: ${(e as Error).message}. نزّله من جوجل شيت بصيغة Excel (.xlsx).` })
+      setParsed(null)
+      toastError({ message: `مرفعتش حاجة: ${(e as Error).message}` })
     } finally {
       setReading(false)
     }
@@ -156,7 +158,9 @@ export default function StudentImport() {
           {rep.unknownMarks.length > 0 && (
             <Warn title="علامات حضور مش في القايمة (اتسابت):">{rep.unknownMarks.join('، ')}</Warn>
           )}
-          {rep.skipped.length > 0 && <Warn title="شيتات متفهمتش:">{rep.skipped.join('، ')}</Warn>}
+          {rep.skipped.length > 0 && <Warn title="شيتات متفهمتش (اسم الشيت لازم يبقى «بيانات الطلاب» أو «انتظار» أو اسم سنة زي «1 ب»):">{rep.skipped.join('، ')}</Warn>}
+          {rep.unknownColumns.length > 0 && <Warn title="أعمدة في «بيانات الطلاب» مش معروفة ومش هتترفع (لو اسمها مكتوب غلط صلّحه زي الشيت الفاضي):">{rep.unknownColumns.join('، ')}</Warn>}
+          {rep.missingColumns.length > 0 && <Warn title="أعمدة مش موجودة (هتفضل فاضية):">{rep.missingColumns.join('، ')}</Warn>}
           {rep.guessedDates.length > 0 && (
             <Details title={`${rep.guessedDates.length} حصة من غير تاريخ: اتحط لها تاريخ تقريبي وملاحظة`}>
               {rep.guessedDates.map((g, i) => (
@@ -204,6 +208,19 @@ export default function StudentImport() {
           <p className="text-xs text-muted">
             الغياب القديم مش بيبعت إشعارات ولا بيعمل طلبات فصل. علامة حضور اتعدلت في الموقع مش بتتغير من الشيت، وخانة فاضية في الشيت مش بتمسح حاجة.
           </p>
+          {((done ?? preview)!.failed ?? []).length > 0 && (
+            <div className="space-y-2 rounded-xl bg-red-50 p-3 text-sm text-red-800">
+              <p className="font-bold">{done ? 'دول مدخلوش' : 'دول مش هيدخلوا'} ({(done ?? preview)!.failed!.length}) والباقي {done ? 'دخل' : 'هيدخل'} عادي:</p>
+              <ul className="max-h-60 list-disc space-y-0.5 overflow-auto ps-5 text-xs">
+                {(done ?? preview)!.failed!.map((f, i) => (
+                  <li key={i}>{f.kind}: {f.name}{f.grade ? ` (${f.grade})` : ''} ← {f.reason}</li>
+                ))}
+              </ul>
+              <Button size="sm" variant="secondary" onClick={() => downloadFailed((done ?? preview)!.failed!).catch(toastError)}>
+                <Download className="size-4" /> نزّلهم في ملف
+              </Button>
+            </div>
+          )}
           {preview && parsed && (
             <Button onClick={() => run.mutate({ payload: parsed.payload, apply: true })} loading={run.isPending}>
               <CheckCircle2 className="size-4" /> نفّذ
@@ -233,4 +250,19 @@ function Details({ title, children }: { title: string; children: React.ReactNode
       <ul className="mt-2 max-h-60 list-disc space-y-0.5 overflow-auto ps-5 text-muted">{children}</ul>
     </details>
   )
+}
+
+async function downloadFailed(rows: Failed[]) {
+  const ExcelJS = (await import('exceljs')).default
+  const wb = new ExcelJS.Workbook()
+  const ws = wb.addWorksheet('مدخلوش', { views: [{ rightToLeft: true }] })
+  ws.columns = [{ header: 'النوع', width: 10 }, { header: 'الاسم', width: 36 }, { header: 'السنة', width: 10 }, { header: 'المشكلة', width: 70 }]
+  ws.getRow(1).font = { bold: true }
+  for (const f of rows) ws.addRow([f.kind, f.name, f.grade ?? '', f.reason])
+  const url = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()]))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'اللي مدخلش من شيت الطلاب.xlsx'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 5000)
 }

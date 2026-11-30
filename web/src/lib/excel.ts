@@ -231,16 +231,36 @@ export interface ParsedRow {
 }
 
 /** Reads the first sheet (or the one named «البيانات») and maps its headers to our columns. */
-export async function readImport(file: File, kind: ImportKind): Promise<ParsedRow[]> {
+export interface ImportRead {
+  rows: ParsedRow[]
+  /** columns of the template that the file does not have (optional ones; a missing required one stops the upload) */
+  missing: string[]
+  /** columns in the file that are not ours: ignored */
+  unknown: string[]
+}
+
+/** The rows that were not added, with the reason, in the same layout as the template: fix and upload again. */
+export async function downloadProblems(kind: ImportKind, problems: { line: number; values: Row; reason: string }[]) {
+  const cols = importColumns(kind)
+  const columns: Column[] = [{ key: '__line', header: 'صف في الملف الأصلي', kind: 'number', width: 10 }, { key: '__reason', header: 'المشكلة', width: 45 }, ...cols]
+  const rows = problems.map((p) => ({ ...p.values, __line: p.line, __reason: p.reason }))
+  await save([sheet('البيانات', columns, rows)], kind === 'volunteers' ? 'متطوعين مدخلوش.xlsx' : 'مشاركات مدخلتش.xlsx')
+}
+
+export async function readImport(file: File, kind: ImportKind): Promise<ImportRead> {
   const { default: readExcelFile } = await import('read-excel-file/browser')
   const sheets = (await readExcelFile(file)) as { sheet: string; data: unknown[][] }[]
   const data = (sheets.find((s) => s.sheet === 'البيانات') ?? sheets[0])?.data ?? []
-  if (!data.length) return []
+  if (!data.length) throw new Error('الملف فاضي')
   const cols = importColumns(kind)
   const clean = (h: unknown) => String(h ?? '').replace('*', '').trim()
   const headerIndex = new Map(data[0].map((h, i) => [clean(h), i]))
   const missing = cols.filter((c) => c.required && !headerIndex.has(c.header))
-  if (missing.length) throw new Error('الأعمدة دي ناقصة من الشيت: ' + missing.map((c) => c.header).join('، '))
+  if (missing.length)
+    throw new Error('مرفعتش حاجة: الأعمدة دي لازم تبقى في أول صف في الشيت: ' + missing.map((c) => c.header).join('، ') + '. نزّل النموذج وانسخ البيانات تحت عناوينه.')
+  const known = new Set(cols.map((c) => c.header).concat(VOLUNTEER_COLUMNS.concat(PARTICIPATION_COLUMNS).filter((c) => c.readOnly).map((c) => c.header)))
+  const unknown = [...headerIndex.keys()].filter((h) => h && !known.has(h))
+  const optionalMissing = cols.filter((c) => !c.required && !headerIndex.has(c.header)).map((c) => c.header)
 
   const out: ParsedRow[] = []
   data.slice(1).forEach((cells, i) => {
@@ -280,5 +300,5 @@ export async function readImport(file: File, kind: ImportKind): Promise<ParsedRo
     }
     out.push({ line: i + 2, values, errors })
   })
-  return out
+  return { rows: out, missing: optionalMissing, unknown }
 }

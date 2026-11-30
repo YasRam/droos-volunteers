@@ -450,6 +450,8 @@ select cancel_camp((select id from camps limit 1));
 commit;
 select t.ok((select r.status from camp_registrations r join volunteers v on v.id = r.volunteer_id where v.code = 'V9002') = 'confirmed', 'waiting list moves up');
 select t.ok(exists (select 1 from notifications where recipient_email = 'vol2@test.com' and title like 'مكانك%'), 'promoted volunteer is notified');
+-- attendance is confirmed on the day (registration closes then)
+update camps set camp_date = app.today();
 begin;
 set local role authenticated;
 select t.login('hr@test.com');

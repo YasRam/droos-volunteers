@@ -2,10 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import { Cake } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { FeedbackDue } from '@/pages/Stats'
+import { cairoToday } from '@/lib/data'
 import { Link } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Card, Empty, PageHeader, Spinner, Stat } from '@/components/ui'
-import { daysToBirthday, sdb, useCurrentTerm, useGrades, useMarks, useStudents } from '@/lib/students'
+import { Card, Empty, PageHeader, Select, Spinner, Stat } from '@/components/ui'
+import { sdb, useCurrentTerm, useGrades, useMarks, useStudents } from '@/lib/students'
 
 interface Att { student_id: string; mark: string; session: { on_date: string; takes_attendance: boolean; status: string } }
 
@@ -226,38 +227,40 @@ export function ExpiringIds({ compact = false }: { compact?: boolean }) {
   )
 }
 
-/** Students (this term) whose birthday is in the coming two weeks. */
+const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
+
+/** Students of this term born in a month, day by day (like the volunteers'). */
 function Birthdays({ list }: { list: { id: string; full_name: string; birth_date: string | null; enrollment?: { grade: string } | null }[] }) {
-  const [open, setOpen] = useState(true)
-  const soon = list
-    .filter((s) => s.enrollment)
-    .map((s) => ({ ...s, days: daysToBirthday(s.birth_date) }))
-    .filter((s): s is typeof s & { days: number } => s.days !== null && s.days <= 14)
-    .sort((a, b) => a.days - b.days)
-  if (!soon.length) return null
-  const today = soon.filter((s) => s.days === 0)
+  const [month, setMonth] = useState(String(Number(cairoToday().slice(5, 7))))
+  const todayDay = Number(cairoToday().slice(8))
+  const thisMonth = Number(cairoToday().slice(5, 7)) === Number(month)
+  const rows = list
+    .filter((s) => s.enrollment && s.birth_date && Number(s.birth_date.slice(5, 7)) === Number(month))
+    .sort((a, b) => a.birth_date!.slice(8).localeCompare(b.birth_date!.slice(8)))
   return (
-    <Card className="bg-pink-50 ring-pink-200">
-      <button type="button" className="flex w-full flex-wrap items-center gap-2 text-start" onClick={() => setOpen(!open)}>
+    <Card className="p-0">
+      <div className="flex flex-wrap items-center gap-2 px-4 py-3">
         <Cake className="size-5 text-pink-600" />
-        <span className="font-bold">أعياد ميلاد الطلاب</span>
-        <span className="text-sm text-muted">
-          {today.length ? `النهارده: ${today.map((s) => s.full_name.split(' ')[0]).join('، ')} · ` : ''}
-          {soon.length} خلال أسبوعين
-        </span>
-        <span className="ms-auto text-xs text-brand-700">{open ? 'إخفاء' : 'عرض'}</span>
-      </button>
-      {open && (
-        <ul className="mt-2 grid gap-1 sm:grid-cols-2 lg:grid-cols-3">
-          {soon.map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-1.5 text-sm">
-              <Link to={`/students/${s.id}`} className="truncate font-semibold hover:underline">{s.full_name}</Link>
-              <span className="shrink-0 text-xs text-muted">
-                {s.enrollment?.grade} · {s.days === 0 ? 'النهارده 🎂' : s.days === 1 ? 'بكرة' : `بعد ${s.days} يوم`}
-              </span>
-            </li>
-          ))}
-        </ul>
+        <h2 className="flex-1 font-bold">أعياد ميلاد الطلاب</h2>
+        <div className="w-40">
+          <Select value={month} onChange={(e) => setMonth(e.target.value)} options={MONTHS.map((m, i) => ({ value: String(i + 1), label: m }))} />
+        </div>
+      </div>
+      {!rows.length ? (
+        <p className="px-4 pb-4 text-sm text-muted">مفيش أعياد ميلاد في الشهر ده</p>
+      ) : (
+        <div className="max-h-96 divide-y divide-line overflow-y-auto border-t border-line">
+          {rows.map((s) => {
+            const day = Number(s.birth_date!.slice(8))
+            return (
+              <div key={s.id} className={'flex items-center gap-3 px-4 py-2.5' + (thisMonth && day === todayDay ? ' bg-pink-50' : '')}>
+                <span className="w-10 text-center text-lg font-bold text-pink-600">{day}</span>
+                <Link to={`/students/${s.id}`} className="min-w-0 flex-1 truncate font-semibold hover:underline">{s.full_name}</Link>
+                <span className="text-xs text-muted">{s.enrollment?.grade}{thisMonth && day === todayDay ? ' · النهارده 🎂' : ''}</span>
+              </div>
+            )
+          })}
+        </div>
       )}
     </Card>
   )

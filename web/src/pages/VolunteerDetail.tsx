@@ -250,8 +250,7 @@ function StatusCommittee({ v }: { v: Volunteer }) {
         {out && (
           <div className="sm:col-span-3">
             <Field label="سبب الخروج من المتابعة" hint="أي سبب. لو السيستم طلّعه لوحده بيتكتب «عدم المشاركة لمدة 3 شهور»">
-              <Input value={f.out_reason} onChange={(e) => setF({ ...f, out_reason: e.target.value })} list="out-reasons" />
-              <datalist id="out-reasons">{(lookups.data?.list('سبب الخروج') ?? []).map((x) => <option key={x} value={x} />)}</datalist>
+              <Input value={f.out_reason} onChange={(e) => setF({ ...f, out_reason: e.target.value })} />
             </Field>
           </div>
         )}

@@ -267,12 +267,12 @@ export function CampSignup() {
                 <Button size="sm" variant="secondary" className="text-red-600" loading={act.isPending} onClick={() => confirm('تلغي تسجيلك؟') && act.mutate({ id: c.id, join: false })}>
                   إلغاء التسجيل
                 </Button>
-              ) : c.registration_open ? (
+              ) : c.registration_open && c.camp_date > today ? (
                 <Button size="sm" loading={act.isPending} onClick={() => act.mutate({ id: c.id, join: true })}>
                   {left === 0 ? 'سجّلني في قايمة الانتظار' : 'هاجي، سجّلني'}
                 </Button>
               ) : (
-                <span className="text-xs text-muted">التسجيل مقفول</span>
+                <span className="text-xs text-muted">{c.camp_date <= today ? 'التسجيل بيقفل يوم الميعاد. الاتش ار هو اللي بيأكد الحضور' : 'التسجيل مقفول'}</span>
               )}
             </div>
           </div>

@@ -18,7 +18,7 @@ import { AudienceEditor, useAudiences } from '@/pages/students/Classes'
 
 type AudienceRow = Omit<Audience, 'id' | 'slot_id' | 'session_id'>
 
-const KINDS = ['حصة', 'تأسيس', 'ورشة ثابتة']
+export const KINDS = ['تدريس', 'تأسيس', 'كورس', 'امتحان', 'ورشة', 'ندوة']
 
 type View = 'day' | 'grade' | 'teacher' | 'coverage'
 
@@ -57,7 +57,7 @@ export default function Schedule({ embedded = false }: { embedded?: boolean }) {
 
   const rows = (q.data ?? []).filter(
     (s) =>
-      (!day || s.day === day) && (!grade || s.grade === grade) && (!kind || (s.kind ?? 'حصة') === kind) && (!teacher || (s.teacher_name ?? '').includes(teacher)),
+      (!day || s.day === day) && (!grade || s.grade === grade) && (!kind || (s.kind ?? 'تدريس') === kind) && (!teacher || (s.teacher_name ?? '').includes(teacher)),
   )
   const groups = useMemo(() => {
     const keys = (s: ScheduleSlot): string[] =>
@@ -208,7 +208,7 @@ function SlotForm({ slot, onClose }: { slot: ScheduleSlot | null; onClose: () =>
   const extra = slot as (ScheduleSlot & { starts_on?: string | null; ends_on?: string | null; status?: string }) | null
   const [f, setF] = useState({
     subject: slot?.subject ?? '',
-    kind: slot?.kind ?? 'حصة',
+    kind: slot?.kind ?? 'تدريس',
     takes_attendance: slot?.takes_attendance ?? true,
     day: (slot?.day ?? 'السبت') as Weekday,
     starts_at: slot ? timeInput(slot.starts_at) : '15:00',
@@ -471,7 +471,7 @@ function SlotForm({ slot, onClose }: { slot: ScheduleSlot | null; onClose: () =>
 
 function SlotTags({ s }: { s: ScheduleSlot }) {
   const tags = [
-    s.kind && s.kind !== 'حصة' ? s.kind : null,
+    s.kind && s.kind !== 'تدريس' ? s.kind : null,
     s.audience && s.audience !== 'الكل' ? s.audience : null,
     s.place,
     s.takes_attendance === false ? 'من غير غياب' : null,
@@ -514,7 +514,7 @@ type Session = ReturnType<typeof sessionsOf>[number]
 
 /** Grade × subject coverage, and how many sessions run at the same time. */
 function Coverage({ slots, grades }: { slots: ScheduleSlot[]; grades: string[] }) {
-  const teaching = slots.filter((s) => (s.kind ?? 'حصة') !== 'ورشة ثابتة')
+  const teaching = slots.filter((s) => !['ورشة', 'ندوة'].includes(s.kind ?? 'تدريس'))
   const subjects = [...new Set(teaching.map((s) => s.subject))].sort((a, b) => a.localeCompare(b, 'ar'))
   const allGrades = [...new Set([...grades, ...slots.map((s) => s.grade)])]
   const count = (g: string, sub?: string) => teaching.filter((s) => s.grade === g && (!sub || s.subject === sub)).length

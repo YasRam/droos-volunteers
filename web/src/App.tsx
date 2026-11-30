@@ -99,7 +99,7 @@ export default function App() {
           <Route path="followups" element={<Guard allow={p.can('attendance.view_all') || p.can('attendance.register')}><FollowUps /></Guard>} />
           <Route path="requests/*" element={<Guard allow={p.canReview || p.can('hr.edit') || p.can('volunteers.edit') || p.can('tshirts.manage') || p.can('certificates.review') || p.can('hr.view') || p.can('absences.review') || p.can('schedule.edit')}><Requests /></Guard>} />
           <Route path="recruit" element={<Guard allow={p.can('hr.view') || p.can('recruit.manage')}><Recruit /></Guard>} />
-          <Route path="camps" element={<Guard allow={p.can('camps.manage') || p.can('stats.view')}><Camps /></Guard>} />
+          <Route path="camps" element={<Guard allow={p.can('camps.manage') || p.can('hr.edit') || p.can('stats.view')}><Camps /></Guard>} />
           <Route path="classes" element={<Classes />} />
           <Route path="schedule" element={<KeepQuery to="/classes" tab="week" />} />
           <Route path="stats" element={<Guard allow={p.can('stats.view') || p.leader}><Stats /></Guard>} />

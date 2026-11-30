@@ -59,7 +59,8 @@ export function Pauses() {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted">الحصص اللي في فترة الإيقاف بتتلغي وأولياء الأمور بيوصلهم إشعار. السنة أو المجموعة بتوقف كل الحصص اللي لطلابها. لو شيلت الإيقاف الحصص الجاية بترجع.</p>
+        <p className="text-sm text-muted">الحصص اللي في فترة الإيقاف بتتلغي وأولياء الأمور بيوصلهم إشعار. السنة أو المجموعة بتوقف كل الحصص اللي لطلابها. لو شيلت الإيقاف الحصص الجاية بترجع.<br />
+          الإيقاف اللي بتعمله من هنا بيتطبق على طول. لو مدرس طلب إيقاف حصته، طلبه بيستنى الموافقة في تاب «الطلبات» جنب ده.</p>
         {canEdit && (
           <Button onClick={() => setAdding(true)}>
             <Plus className="size-4" /> إيقاف جديد

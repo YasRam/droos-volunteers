@@ -22,6 +22,7 @@ const STATUS_LABEL = { confirmed: 'جاي', waitlist: 'انتظار', cancelled:
 export default function Camps() {
   const p = usePermissions()
   const manage = p.can('camps.manage')
+  const attend = manage || p.can('hr.edit')
   const vols = useVolunteers()
   const [editing, setEditing] = useState<Camp | 'new' | null>(null)
   const [open, setOpen] = useState<string | null>(null)
@@ -135,7 +136,7 @@ export default function Camps() {
                     )}
                   </div>
                 </div>
-                {open === c.id && <Registrations camp={c} manage={manage} />}
+                {open === c.id && <Registrations camp={c} manage={manage} attend={attend} />}
               </Card>
             )
           })}
@@ -183,7 +184,8 @@ export default function Camps() {
   )
 }
 
-function Registrations({ camp, manage }: { camp: Camp; manage: boolean }) {
+function Registrations({ camp, manage, attend }: { camp: Camp; manage: boolean; attend: boolean }) {
+  const started = camp.camp_date <= cairoToday()
   const qc = useQueryClient()
   const vols = useVolunteers()
   const q = useQuery({
@@ -217,16 +219,22 @@ function Registrations({ camp, manage }: { camp: Camp; manage: boolean }) {
   const order = { confirmed: 0, waitlist: 1, cancelled: 2 }
   return (
     <div className="mt-3 border-t border-line pt-3">
-      {manage && (
+      {(manage || (attend && started)) && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <div className="min-w-60 flex-1">
             <VolunteerSearch
-              placeholder="ضيف متطوع"
+              placeholder={started ? 'ضيف حد حضر' : 'ضيف متطوع'}
               exclude={rows.filter((r) => r.status !== 'cancelled').map((r) => r.volunteer_id)}
-              onPick={(v) => run.mutate(() => supabase.rpc('register_camp', { p_camp: camp.id, p_volunteer: v.id }))}
+              onPick={(v) =>
+                run.mutate(() =>
+                  started
+                    ? supabase.rpc('set_camp_attendance', { p_camp: camp.id, p_volunteer: v.id, p_attended: true })
+                    : supabase.rpc('register_camp', { p_camp: camp.id, p_volunteer: v.id }),
+                )
+              }
             />
           </div>
-          {(camp.end_date ?? camp.camp_date) >= cairoToday() ? (
+          {!manage ? null : (camp.end_date ?? camp.camp_date) >= cairoToday() ? (
             <Button variant="secondary" size="sm" loading={remind.isPending} onClick={() => remind.mutate()}>
               <BellRing className="size-4" /> ابعت تذكير للي لسه محضروش
             </Button>
@@ -235,9 +243,9 @@ function Registrations({ camp, manage }: { camp: Camp; manage: boolean }) {
           )}
         </div>
       )}
-      {manage && rows.length > 0 && (
+      {attend && rows.length > 0 && (
         <p className="mb-2 text-xs text-muted">
-          «جاي» يعني أكّد إنه هييجي. لو حد اعتذر بيفضل ظاهر هنا، وأول واحد في الانتظار بياخد مكانه لوحده. «حضر» علّمها يوم الكامب للي حضر فعلاً.
+          «جاي» يعني أكّد إنه هييجي. لو حد اعتذر بيفضل ظاهر هنا، وأول واحد في الانتظار بياخد مكانه لوحده. محدش يقدر يسجّل يوم الميعاد أو بعده. «حضر» بيعلّمها الاتش ار للي حضر فعلاً، وبتتسجل في صفحته على طول.
         </p>
       )}
       {q.isLoading ? (
@@ -250,9 +258,9 @@ function Registrations({ camp, manage }: { camp: Camp; manage: boolean }) {
             <div key={r.volunteer_id} className={clsx('flex items-center gap-2 py-1.5 text-sm', r.status === 'cancelled' && 'opacity-50')}>
               <VolunteerName id={r.volunteer_id} name={name(r.volunteer_id)} className="min-w-0 flex-1 truncate font-semibold" />
               <Badge tone={r.status === 'confirmed' ? 'green' : r.status === 'waitlist' ? 'orange' : 'gray'}>{STATUS_LABEL[r.status]}</Badge>
-              {manage && (
+              {attend && (
                 <>
-                  {r.status === 'cancelled' ? (
+                  {!manage || started ? null : r.status === 'cancelled' ? (
                     <Button variant="ghost" size="sm" onClick={() => run.mutate(() => supabase.rpc('register_camp', { p_camp: camp.id, p_volunteer: r.volunteer_id }))}>
                       رجّعه
                     </Button>

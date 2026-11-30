@@ -29,7 +29,6 @@ import {
   UserPlus,
   UserRound,
   Users,
-  ScrollText,
 } from 'lucide-react'
 import { Suspense, useEffect, useMemo, useRef, useState, type ComponentType } from 'react'
 import { Spinner } from '@/components/ui'
@@ -153,7 +152,7 @@ export default function Layout() {
     if (p.viewAll || p.leader) list.push({ to: '/tree', label: 'الهيكل', icon: Network, section: v })
     if (p.can('attendance.view_all') || p.can('attendance.register')) list.push({ to: '/followups', label: 'المتابعة اليومية', icon: ClipboardList, section: v })
     if (p.can('meetings.manage') || p.leader) list.push({ to: '/meetings', label: 'الاجتماعات', icon: CalendarCheck, section: v })
-    if (p.can('camps.manage') || p.can('stats.view')) list.push({ to: '/camps', label: 'الكامبات', icon: Tent, section: v })
+    if (p.can('camps.manage') || p.can('hr.edit') || p.can('stats.view')) list.push({ to: '/camps', label: 'الكامبات', icon: Tent, section: v })
 
     // الطلاب
     const st = 'الطلاب' as const
@@ -162,7 +161,6 @@ export default function Layout() {
     if (allStudents) list.push({ to: '/students/admissions', label: 'القبول', icon: ClipboardCheck, section: st })
     if (allStudents) list.push({ to: '/students/groups', label: 'المجموعات', icon: Boxes, section: st })
     if (p.can('students.review')) list.push({ to: '/students/requests', label: 'طلبات الطلاب', icon: MessageSquareWarning, section: st })
-    if (allStudents) list.push({ to: '/students/rules', label: 'قواعد الطلاب', icon: ScrollText, section: st })
     if (allStudents) list.push({ to: '/students/stats', label: 'إحصائيات الطلاب', icon: PieChart, section: st })
 
     // المشترك

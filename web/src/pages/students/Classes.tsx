@@ -8,7 +8,7 @@ import { toast } from 'sonner'
 import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Tabs, Textarea } from '@/components/ui'
 import { VolunteerSelect } from '@/components/VolunteerPick'
 import { usePermissions } from '@/lib/auth'
-import { addDays, cairoToday, fmtDate, fmtShort, fmtTime, timeInput, useDirectory } from '@/lib/data'
+import { addDays, cairoToday, fmtDate, fmtShort, fmtTime, timeInput, useDirectory, useLookups } from '@/lib/data'
 import { toastError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import { daysToBirthday, sdb, useCurrentTerm, useGrades, useGroups, useMarks, useStudents, type Audience, type ClassSession, type RosterRow } from '@/lib/students'
@@ -218,6 +218,7 @@ function RosterModal({ s, onClose }: { s: ClassSession; onClose: () => void }) {
   const [scores, setScores] = useState<Record<string, string>>({})
   const [maxScore, setMaxScore] = useState(s.max_score?.toString() ?? '')
   const [substitute, setSubstitute] = useState<string | null>(s.substitute_id)
+  const [families, setFamilies] = useState(s.guardians_present?.toString() ?? '')
   useEffect(() => {
     if (!roster.data) return
     setMarksBy(Object.fromEntries(roster.data.map((r) => [r.student_id, r.mark ?? r.suggested ?? 'حاضر'])))
@@ -227,9 +228,16 @@ function RosterModal({ s, onClose }: { s: ClassSession; onClose: () => void }) {
   const save = useMutation({
     mutationFn: async () => {
       const rows = roster.data ?? []
-      if (!rows.length) throw { message: 'مفيش طلاب في الحصة دي' }
+      const fam = families.trim() ? Number(families) : null
+      if (fam !== null && (Number.isNaN(fam) || fam < 0)) throw { message: 'عدد أولياء الأمور مش صح' }
+      if (!rows.length) {
+        if (fam === null) throw { message: 'مفيش طلاب في الحصة دي. لو ورشة أو ندوة لأولياء الأمور اكتب عددهم' }
+        const up = await sdb().from('class_sessions').update({ substitute_id: substitute, guardians_present: fam }).eq('id', s.id)
+        if (up.error) throw up.error
+        return
+      }
       if (exam && !maxScore) throw { message: 'اكتب الدرجة النهائية للامتحان' }
-      const patch: Partial<ClassSession> = { substitute_id: substitute }
+      const patch: Partial<ClassSession> = { substitute_id: substitute, guardians_present: fam }
       if (exam) patch.max_score = Number(maxScore)
       const up = await sdb().from('class_sessions').update(patch).eq('id', s.id)
       if (up.error) throw up.error
@@ -264,7 +272,11 @@ function RosterModal({ s, onClose }: { s: ClassSession; onClose: () => void }) {
   return (
     <Modal open onClose={onClose} title={`${s.subject} · ${fmtShort(s.on_date)}`}>
       {roster.isLoading ? <Spinner /> : !roster.data?.length ? (
-        <p className="text-sm text-muted">مفيش طلاب في الحصة دي. حدد مين بيحضرها من تعديل الحصة في «الجدول الأسبوعي».</p>
+        <div className="space-y-3">
+          <p className="text-sm text-muted">مفيش طلاب في الحصة دي. حدد مين بيحضرها من تعديل الحصة في «الجدول الأسبوعي»، ولو ورشة أو ندوة لأولياء الأمور اكتب عددهم.</p>
+          <Field label="أولياء أمور حضروا"><Input type="number" min={0} value={families} onChange={(e) => setFamilies(e.target.value)} className="w-32" /></Field>
+          <Button onClick={() => save.mutate()} loading={save.isPending}>سجّل</Button>
+        </div>
       ) : (
         <div className="space-y-3">
           {(extras.data?.whatsapp.length ?? 0) > 0 && (
@@ -281,6 +293,9 @@ function RosterModal({ s, onClose }: { s: ClassSession; onClose: () => void }) {
             <Button size="sm" variant="secondary" onClick={() => setAll('غائب')}>الكل غائب</Button>
             <span className="text-muted">{Object.entries(counts).map(([m, n]) => `${m} ${n}`).join(' · ')}</span>
           </div>
+          <Field label="أولياء أمور حضروا (ورشة أو ندوة)" hint="سيبها فاضية لو مفيش">
+            <Input type="number" min={0} value={families} onChange={(e) => setFamilies(e.target.value)} className="w-32" />
+          </Field>
           {exam && (
             <Field label="الدرجة النهائية"><Input type="number" min={1} value={maxScore} onChange={(e) => setMaxScore(e.target.value)} className="w-32" /></Field>
           )}
@@ -521,7 +536,8 @@ function OneOffModal({ day, onClose }: { day: string; onClose: () => void }) {
   const [from, setFrom] = useState('16:00')
   const [to, setTo] = useState('17:00')
   const [subject, setSubject] = useState('')
-  const [kind, setKind] = useState<'حصة' | 'امتحان'>('حصة')
+  const [activity, setActivity] = useState('تدريس')
+  const kinds = useLookups().data?.list('نوع الحصة') ?? []
   const [takes, setTakes] = useState(true)
   const [teacher, setTeacher] = useState<string | null>(p.volunteerId)
   const [rows, setRows] = useState<Omit<Audience, 'id' | 'slot_id' | 'session_id'>[]>([])
@@ -531,7 +547,7 @@ function OneOffModal({ day, onClose }: { day: string; onClose: () => void }) {
       if (!rows.length) throw { message: 'حدد الحصة لمين' }
       if (to <= from) throw { message: 'ميعاد النهاية قبل البداية' }
       const id = crypto.randomUUID()
-      const ins = await sdb().from('class_sessions').insert({ id, on_date: date, starts_at: from, ends_at: to, subject: subject.trim(), kind, takes_attendance: takes, teacher_ids: teacher ? [teacher] : [] })
+      const ins = await sdb().from('class_sessions').insert({ id, on_date: date, starts_at: from, ends_at: to, subject: subject.trim(), kind: activity === 'امتحان' ? 'امتحان' : 'حصة', activity, takes_attendance: takes, teacher_ids: teacher ? [teacher] : [] })
       if (ins.error) throw ins.error
       const a = await sdb().from('audiences').insert(rows.map((r) => ({ ...r, session_id: id })))
       if (a.error) throw a.error
@@ -553,7 +569,7 @@ function OneOffModal({ day, onClose }: { day: string; onClose: () => void }) {
         </div>
         <Field label="المادة / الحصة"><Input value={subject} onChange={(e) => setSubject(e.target.value)} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="النوع"><Select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)} options={['حصة', 'امتحان']} /></Field>
+          <Field label="النوع" hint="المدرس بيتسجله ده في المتابعة"><Select value={activity} onChange={(e) => setActivity(e.target.value)} options={kinds.length ? kinds : ['تدريس', 'تأسيس', 'كورس', 'امتحان', 'ورشة', 'ندوة']} /></Field>
           <Field label="بيتاخد عليها غياب"><Select value={takes ? 'yes' : 'no'} onChange={(e) => setTakes(e.target.value === 'yes')} options={[{ value: 'yes', label: 'أيوه' }, { value: 'no', label: 'لأ (ورشة)' }]} /></Field>
         </div>
         <Field label="المدرس"><VolunteerSelect value={teacher} onChange={setTeacher} /></Field>

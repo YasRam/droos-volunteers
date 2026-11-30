@@ -430,6 +430,7 @@ function People() {
 export function FeedbackDue({ kind }: { kind: 'volunteer' | 'student' }) {
   const q = useQuery({
     queryKey: ['feedback-due'],
+    staleTime: 5 * 60_000,
     queryFn: async () => {
       const { data, error } = await supabase.rpc('feedback_due')
       if (error) throw error
@@ -438,6 +439,7 @@ export function FeedbackDue({ kind }: { kind: 'volunteer' | 'student' }) {
   })
   const rows = (q.data ?? []).filter((r) => r.kind === kind).sort((a, b) => (a.last_on ?? '').localeCompare(b.last_on ?? ''))
   if (q.isLoading) return <Spinner />
+  if (q.isError) return <Empty title="مقدرتش أجيب القايمة">{(q.error as Error).message}</Empty>
   if (!rows.length) return <Empty title="كله واخد فيد باك في آخر 3 شهور" />
   return (
     <Card className="divide-y divide-line p-0">
