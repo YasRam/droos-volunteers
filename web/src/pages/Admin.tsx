@@ -150,7 +150,7 @@ function Lists() {
   }
   const events = (q.data ?? []).filter((r) => r.list === 'الحدث').map((r) => r.value)
   const [value, setValue] = useState('')
-  const [parent, setParent] = useState('')
+  const [parents, setParents] = useState<string[]>([])
   const [editing, setEditing] = useState<Lookup | null>(null)
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['admin', 'lookups'] })
@@ -161,9 +161,10 @@ function Lists() {
     mutationFn: async () => {
       if (!value.trim()) throw { message: 'اكتب القيمة' }
       const sort = Math.max(0, ...rows.map((r) => r.sort_order)) + 1
+      const under = current === 'نوع الحدث' && parents.length ? parents : [null]
       const { error } = await supabase
         .from('lookups')
-        .insert({ list: current, value: value.trim(), parent: parent || null, sort_order: sort, form: current === 'الحدث' ? 'optional' : null })
+        .insert(under.map((parent) => ({ list: current, value: value.trim(), parent, sort_order: sort, form: current === 'الحدث' ? 'optional' : null })))
       if (error) throw error
     },
     onSuccess: () => {
@@ -190,7 +191,7 @@ function Lists() {
               key={n}
               onClick={() => {
                 setPicked(n)
-                setParent('')
+                setParents([])
               }}
               className={clsx(
                 'flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-start text-sm font-semibold',
@@ -216,8 +217,20 @@ function Lists() {
                 <Input value={value} onChange={(e) => setValue(e.target.value)} placeholder="قيمة جديدة" onKeyDown={(e) => e.key === 'Enter' && add.mutate()} />
               </div>
               {current === 'نوع الحدث' && (
-                <div className="w-44">
-                  <Select value={parent} onChange={(e) => setParent(e.target.value)} placeholder="تبع أي حدث؟" options={events} />
+                <div className="w-full">
+                  <p className="mb-1 text-xs text-muted">تبع أنهي أحداث؟ (ممكن أكتر من واحد)</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {events.map((e) => (
+                      <button
+                        key={e}
+                        type="button"
+                        onClick={() => setParents((ps) => (ps.includes(e) ? ps.filter((x) => x !== e) : [...ps, e]))}
+                        className={clsx('rounded-full border px-2.5 py-1 text-xs', parents.includes(e) ? 'border-brand-700 bg-brand-700 text-white' : 'border-line hover:bg-surface')}
+                      >
+                        {e}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
               <Button onClick={() => add.mutate()} loading={add.isPending}>
@@ -227,6 +240,9 @@ function Lists() {
           )}
         </Card>
 
+        {current === 'نوع الحدث' ? (
+          <TypesList rows={rows} events={events} onEdit={setEditing} onChange={refresh} />
+        ) : (
         <Card className="divide-y divide-line p-0">
           {rows.map((r, i) => (
             <div key={r.id} className={clsx('flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5', !r.is_active && 'bg-gray-50')}>
@@ -263,6 +279,12 @@ function Lists() {
                   aria-label="الخانات المطلوبة"
                 />
               )}
+              {current === 'الحدث' && r.value !== 'تحضير محتوى' && (
+                <label className="flex items-center gap-1.5 text-xs" title="بيتسجل معاه «تحضير محتوى» يتعمل ويتمسح معاه">
+                  <input type="checkbox" className="size-4 accent-brand-700" checked={Boolean(r.with_content)} onChange={(e) => patch(r, { with_content: e.target.checked })} />
+                  معاه تحضير محتوى
+                </label>
+              )}
               {current === 'الحدث' && (
                 <Select
                   className="w-44"
@@ -286,6 +308,7 @@ function Lists() {
             </div>
           ))}
         </Card>
+        )}
         {(
           <p className="text-xs text-muted">
             <EyeOff className="inline size-3.5" /> الإخفاء بيشيل القيمة من الاختيارات بس. والمسح كمان مش بيمسح حاجة من البيانات المتسجلة: اللي اتسجل بيها بيفضل زي ما هو.
@@ -300,6 +323,8 @@ function Lists() {
 function EditValue({ row, onClose, onDone }: { row: Lookup; onClose: () => void; onDone: () => void }) {
   const [value, setValue] = useState(row.value)
   const [updateData, setUpdateData] = useState(true)
+  const all = useAllLookups().data
+  const sameIds = row.list === 'نوع الحدث' ? (all ?? []).filter((x) => x.list === row.list && x.value === row.value).map((x) => x.id) : [row.id]
   const usage = useQuery({
     queryKey: ['lookup-usage', row.id],
     queryFn: async () => {
@@ -310,9 +335,14 @@ function EditValue({ row, onClose, onDone }: { row: Lookup; onClose: () => void;
   })
   const rename = useMutation({
     mutationFn: async () => {
-      const { data, error } = await supabase.rpc('rename_lookup', { p_id: row.id, p_value: value, p_update_data: updateData })
-      if (error) throw error
-      return Number((data as { rows: number }).rows)
+      // a type is renamed under every event it belongs to
+      let n = 0
+      for (const id of sameIds) {
+        const { data, error } = await supabase.rpc('rename_lookup', { p_id: id, p_value: value, p_update_data: updateData })
+        if (error) throw error
+        n += Number((data as { rows: number }).rows)
+      }
+      return n
     },
     onSuccess: (n) => {
       toast.success(n && (updateData || ENUM_LISTS.has(row.list)) ? `اتغيّرت، و${n} سجل اتحدّث` : 'اتغيّرت')
@@ -323,7 +353,14 @@ function EditValue({ row, onClose, onDone }: { row: Lookup; onClose: () => void;
   })
   const [deleting, setDeleting] = useState(false)
   const [moveTo, setMoveTo] = useState('')
-  const siblings = useAllLookups().data?.filter((x) => x.list === row.list && x.id !== row.id && x.is_active).map((x) => x.value) ?? []
+  // the same list only (for a type: the types of the same event)
+  const siblings = [
+    ...new Set(
+      (all ?? [])
+        .filter((x) => x.list === row.list && x.value !== row.value && x.is_active && (row.list !== 'نوع الحدث' || x.parent === row.parent))
+        .map((x) => x.value) ?? [],
+    ),
+  ]
   const remove = useMutation({
     mutationFn: async () => {
       const { data, error } = await supabase.rpc('delete_lookup', { p_id: row.id, p_replace_with: moveTo || null })
@@ -340,7 +377,7 @@ function EditValue({ row, onClose, onDone }: { row: Lookup; onClose: () => void;
   const n = usage.data ?? 0
   const isEnum = ENUM_LISTS.has(row.list)
   return (
-    <Modal open onClose={onClose} title={`«${row.value}» في ${row.list}`}>
+    <Modal open onClose={onClose} title={row.parent ? `«${row.value}» تبع ${row.parent}` : `«${row.value}» في ${row.list}`}>
       <div className="space-y-4">
         <p className="rounded-xl bg-surface px-3 py-2 text-sm">{usage.isLoading ? 'بيعدّ...' : n ? `متسجلة في ${n} سجل في البيانات.` : 'مش مستخدمة في أي بيانات.'}</p>
         <Field label="الاسم الجديد">
@@ -361,7 +398,7 @@ function EditValue({ row, onClose, onDone }: { row: Lookup; onClose: () => void;
             <Check className="size-4" /> حفظ الاسم
           </Button>
           <Button variant="secondary" className="text-red-600" onClick={() => setDeleting((d) => !d)}>
-            <Trash2 className="size-4" /> {isEnum ? 'إخفاء' : 'مسح من القايمة'}
+            <Trash2 className="size-4" /> {isEnum ? 'إخفاء' : row.parent ? `شيله من «${row.parent}»` : 'مسح من القايمة'}
           </Button>
         </div>
         {deleting && (
@@ -839,3 +876,64 @@ function StagesSettings({ withRules }: { withRules: boolean }) {
   )
 }
 
+
+/** «نوع الحدث»: one line per type with every event it belongs to (add or take it off an event). */
+function TypesList({ rows, events, onEdit, onChange }: { rows: Lookup[]; events: string[]; onEdit: (r: Lookup) => void; onChange: () => void }) {
+  const groups = useMemo(() => {
+    const m = new Map<string, Lookup[]>()
+    for (const r of rows) m.set(r.value, [...(m.get(r.value) ?? []), r])
+    return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], 'ar'))
+  }, [rows])
+  const run = async (f: () => PromiseLike<{ error: unknown }>) => {
+    const { error } = await f()
+    if (error) toastError(error)
+    else onChange()
+  }
+  return (
+    <Card className="divide-y divide-line p-0">
+      {groups.map(([value, list]) => {
+        const active = list.some((r) => r.is_active)
+        const free = events.filter((e) => !list.some((r) => r.parent === e))
+        return (
+          <div key={value} className={clsx('flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5', !active && 'bg-gray-50')}>
+            <p className={clsx('min-w-32 font-semibold', !active && 'text-muted line-through')}>{value}</p>
+            <div className="flex flex-1 flex-wrap items-center gap-1">
+              {list.map((r) => (
+                <span key={r.id} className="inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-xs">
+                  {r.parent ?? 'عام'}
+                  <button onClick={() => onEdit(r)} className="text-muted hover:text-brand-700" title={`تعديل أو مسح من «${r.parent ?? 'عام'}»`} aria-label="تعديل">
+                    <Pencil className="size-3" />
+                  </button>
+                </span>
+              ))}
+              {free.length > 0 && (
+                <select
+                  className="rounded-full border border-dashed border-line bg-white px-2 py-0.5 text-xs text-muted"
+                  value=""
+                  onChange={(e) =>
+                    e.target.value && run(() => supabase.from('lookups').insert({ list: 'نوع الحدث', value, parent: e.target.value, sort_order: list[0].sort_order }))
+                  }
+                  aria-label="ضيفه لحدث"
+                >
+                  <option value="">+ حدث</option>
+                  {free.map((e) => (
+                    <option key={e}>{e}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => run(() => supabase.from('lookups').update({ is_active: !active }).in('id', list.map((r) => r.id)))}
+              title={active ? 'إخفاء من الاختيارات' : 'إظهار في الاختيارات'}
+              aria-label="إخفاء أو إظهار"
+            >
+              {active ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+            </Button>
+          </div>
+        )
+      })}
+    </Card>
+  )
+}

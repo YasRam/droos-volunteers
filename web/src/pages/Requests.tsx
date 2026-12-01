@@ -15,7 +15,8 @@ import { toastError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import type { Participation } from '@/lib/types'
 
-const describe = (r: Participation) => [r.event, r.subject, r.grade, r.beneficiaries ? `${r.beneficiaries} طالب` : null].filter(Boolean).join(' · ')
+const describe = (r: Participation) =>
+  [r.event, r.subject, r.grade, r.beneficiaries ? `${r.beneficiaries} طالب` : null, r.content_on ? `+ تحضير محتوى ${r.content_on.slice(5).split('-').reverse().join('/')}` : null].filter(Boolean).join(' · ')
 
 /** Requests: attendance (with what's already accepted that day) and t-shirts. */
 export default function Requests() {
@@ -51,7 +52,7 @@ function Attendance() {
   const q = useQuery({
     queryKey: ['pending'],
     queryFn: async () => {
-      const { data, error } = await supabase.from('participations').select('*').eq('status', 'pending').order('activity_date').order('created_at')
+      const { data, error } = await supabase.from('participations').select('*').eq('status', 'pending').is('content_of', null).order('activity_date').order('created_at')
       if (error) throw error
       const pending = data as Participation[]
       const sameDay = new Map<string, Participation[]>()

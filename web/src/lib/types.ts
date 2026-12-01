@@ -134,6 +134,10 @@ export interface Participation {
   reviewed_at: string | null
   meeting_id?: string | null
   duration_minutes?: number | null
+  /** the class: the day its content was prepared */
+  content_on?: string | null
+  /** the preparation row: its class */
+  content_of?: string | null
 }
 
 export interface ScheduleSlot {
@@ -164,6 +168,7 @@ export interface Lookup {
   link: string | null
   form: 'teaching' | 'none' | 'optional' | null
   report_column?: string | null
+  with_content?: boolean
 }
 
 export interface StaffRole {

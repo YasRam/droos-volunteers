@@ -4,7 +4,7 @@ import { Search, UserPlus, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
-import ActivityFields, { activitySchema, checkActivity, eventForm, toActivityPayload, type ActivityValues } from '@/components/ActivityFields'
+import ActivityFields, { activitySchema, checkActivity, contentOn, eventForm, toActivityPayload, type ActivityValues } from '@/components/ActivityFields'
 import { Button, Card, Input, PageHeader } from '@/components/ui'
 import { useAuth, usePermissions } from '@/lib/auth'
 import { addDays, cairoToday, useDirectory, useLookups } from '@/lib/data'
@@ -53,12 +53,8 @@ export default function RegisterActivity() {
 
   const save = useMutation({
     mutationFn: async (v: ActivityValues): Promise<Outcome> => {
-      const out = await saveOne(v)
-      // «حضّرت محتوى الحصة دي كمان»: the same class counted once more as content preparation
-      if (v.with_content && eventForm(lookups.data?.rows, v.event) === 'teaching') {
-        await saveOne({ ...v, event: 'تحضير محتوى', activity_date: v.content_date || v.activity_date, beneficiaries: '', with_content: false }, true)
-      }
-      return out
+      // the content preparation is saved with the class (content_on) and follows it
+      return saveOne(v)
     },
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ['followups'] })
@@ -75,20 +71,21 @@ export default function RegisterActivity() {
     onError: toastError,
   })
 
-  async function saveOne(v: ActivityValues, extra = false): Promise<Outcome> {
-    const kind = extra ? 'teaching' : eventForm(lookups.data?.rows, v.event)
+  async function saveOne(v: ActivityValues): Promise<Outcome> {
+    const kind = eventForm(lookups.data?.rows, v.event)
+    const payload = { ...toActivityPayload(v, kind), content_on: contentOn(v, lookups.data?.rows) }
     {
       if (!canPickOthers) {
         const { data, error } = await supabase
           .from('participations')
-          .insert({ ...toActivityPayload(v, kind), volunteer_id: p.volunteerId })
+          .insert({ ...payload, volunteer_id: p.volunteerId })
           .select('status')
           .single()
         if (error) throw error
         return { inserted: 1, skipped: [], pending: data.status === 'pending' }
       }
       if (!selected.length) throw { message: 'اختار متطوع واحد على الأقل' }
-      const { data, error } = await supabase.rpc('register_activity', { p_activity: toActivityPayload(v, kind), p_volunteer_ids: selected })
+      const { data, error } = await supabase.rpc('register_activity', { p_activity: payload, p_volunteer_ids: selected })
       if (error) throw error
       const r = data as { inserted: number; skipped_ids: string[] }
       return { inserted: r.inserted, skipped: r.skipped_ids, pending: false }

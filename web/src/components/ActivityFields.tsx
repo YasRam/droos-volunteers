@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { UseFormReturn } from 'react-hook-form'
 import { z } from 'zod'
 import { Field, Input, Select, Textarea } from './ui'
@@ -19,6 +19,16 @@ export const splitMulti = (s?: string | null) => (s ? s.split('،').map((x) => x
 export function eventForm(rows: Lookup[] | undefined, event: string): EventForm {
   const r = rows?.find((x) => x.list === 'الحدث' && x.value === event)
   return (r?.form as EventForm | undefined) ?? 'optional'
+}
+
+/** The event comes with a content preparation (settings ← lists ← الحدث). */
+export function eventWithContent(rows: Lookup[] | undefined, event: string) {
+  return Boolean(rows?.find((x) => x.list === 'الحدث' && x.value === event)?.with_content)
+}
+
+/** content_on for the payload: the preparation day, or null. */
+export function contentOn(v: ActivityValues, rows: Lookup[] | undefined) {
+  return v.with_content && eventWithContent(rows, v.event) ? v.content_date || v.activity_date : null
 }
 
 export const activitySchema = z.object({
@@ -140,8 +150,10 @@ export default function ActivityFields({
   const grades = lookups.data?.list('السنة الدراسية') ?? []
   // Content preparation follows the class date until it is changed by hand
   const day = watch('activity_date')
+  const lastDay = useRef(day)
   useEffect(() => {
-    if (!formState.dirtyFields.content_date) setValue('content_date', day)
+    if (lastDay.current !== day && !formState.dirtyFields.content_date) setValue('content_date', day)
+    lastDay.current = day
   }, [day, formState.dirtyFields.content_date, setValue])
 
   return (
@@ -179,11 +191,11 @@ export default function ActivityFields({
           <Field label="عدد الطلاب" error={errors.beneficiaries?.message}>
             <Input type="number" inputMode="numeric" min={1} {...register('beneficiaries')} />
           </Field>
-          {event !== 'تحضير محتوى' && (
+          {eventWithContent(lookups.data?.rows, event) && (
             <div className="space-y-2 rounded-xl bg-surface p-3 sm:col-span-2">
               <label className="flex items-center gap-2 text-sm font-semibold">
                 <input type="checkbox" className="size-4 accent-brand-700" {...register('with_content')} />
-                بيتسجل معاها «تحضير محتوى»
+                معاها «تحضير محتوى» (بيتعمل ويتمسح معاها)
               </label>
               {watch('with_content') && (
                 <Field label="اتحضّر المحتوى يوم" hint="اتأكد من التاريخ، غالباً قبل الحصة">

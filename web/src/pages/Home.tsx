@@ -189,7 +189,7 @@ function TodayNumbers({ today, full, canReview }: { today: string; full: boolean
     queryFn: async () => {
       const [rows, pending] = await Promise.all([
         supabase.from('participations').select('volunteer_id').eq('activity_date', today).eq('status', 'accepted'),
-        supabase.from('participations').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+        supabase.from('participations').select('id', { count: 'exact', head: true }).eq('status', 'pending').is('content_of', null),
       ])
       if (rows.error) throw rows.error
       return { participations: rows.data.length, people: new Set(rows.data.map((r) => r.volunteer_id)).size, pending: pending.count ?? 0 }

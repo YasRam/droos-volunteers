@@ -7,7 +7,7 @@ import { MeetingForm } from './Meetings'
 import { useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
-import ActivityFields, { activitySchema, checkActivity, eventForm, toActivityPayload, type ActivityValues } from '@/components/ActivityFields'
+import ActivityFields, { activitySchema, checkActivity, contentOn, eventForm, toActivityPayload, type ActivityValues } from '@/components/ActivityFields'
 import { VolunteerName } from '@/components/VolunteerLink'
 import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, RequestBadge, Select, Spinner, Tabs } from '@/components/ui'
 import { usePermissions } from '@/lib/auth'
@@ -17,7 +17,16 @@ import { supabase } from '@/lib/supabase'
 import type { Participation } from '@/lib/types'
 
 const describe = (r: Participation) =>
-  [r.event, r.subject, r.grade, r.duration_minutes ? `${r.beneficiaries ?? 1} مكالمة · ${r.duration_minutes} دقيقة` : r.beneficiaries ? `${r.beneficiaries} طالب` : null].filter(Boolean).join(' · ')
+  [
+    r.event,
+    r.subject,
+    r.grade,
+    r.duration_minutes ? `${r.beneficiaries ?? 1} مكالمة · ${r.duration_minutes} دقيقة` : r.beneficiaries ? `${r.beneficiaries} طالب` : null,
+    r.content_on ? `+ تحضير محتوى ${fmtShort(r.content_on)}` : null,
+    r.meeting_id || r.event === 'انترفيو' ? r.notes : null,
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
 /** Participations in a period, grouped by person, each row editable. */
 export default function FollowUps() {
@@ -44,7 +53,8 @@ export default function FollowUps() {
       if (status) query = query.eq('status', status)
       const { data, error } = await query
       if (error) throw error
-      return data as Participation[]
+      // a content preparation shows on its class, not as a line of its own
+      return (data as Participation[]).filter((r) => !r.content_of)
     },
   })
   // Meetings / family days in the period, including those with nobody recorded as attending yet
@@ -80,7 +90,7 @@ export default function FollowUps() {
     const m = new Map<string, { id: string; date: string; event: string; subject: string; count: number }>()
     for (const r of q.data ?? []) {
       if (!r.meeting_id) continue
-      const g = m.get(r.meeting_id) ?? { id: r.meeting_id, date: r.activity_date, event: r.event, subject: r.subject ?? '', count: 0 }
+      const g = m.get(r.meeting_id) ?? { id: r.meeting_id, date: r.activity_date, event: r.event, subject: r.notes ?? r.subject ?? '', count: 0 }
       g.count++
       m.set(r.meeting_id, g)
     }
@@ -215,7 +225,7 @@ function ByDay({
                 <button key={id} onClick={() => navigate(`/meetings?edit=${id}`)} className="flex w-full items-center gap-2 px-4 py-2 text-start text-sm hover:bg-surface">
                   <Badge tone="brand">جماعي</Badge>
                   <span className="min-w-0 flex-1 truncate font-semibold">
-                    {g[0].event} · {g[0].subject}
+                    {g[0].event} · {g[0].notes ?? g[0].subject}
                   </span>
                   <span className="text-xs text-muted">{g.length} حاضر</span>
                   <Pencil className="size-4 text-muted" />
@@ -342,12 +352,14 @@ function EditParticipation({ row, name, rowsKind, onClose }: { row: Participatio
       beneficiaries: row.beneficiaries ? String(row.beneficiaries) : '',
       duration_minutes: row.duration_minutes ? String(row.duration_minutes) : '',
       notes: row.notes ?? '',
+      with_content: Boolean(row.content_on),
+      content_date: row.content_on ?? row.activity_date,
     },
   })
   const [status, setStatus] = useState(row.status)
   const save = useMutation({
     mutationFn: async (v: ActivityValues) => {
-      const payload = { ...toActivityPayload(v, eventForm(rowsKind, v.event)), ...(p.canReview ? { status } : {}) }
+      const payload = { ...toActivityPayload(v, eventForm(rowsKind, v.event)), content_on: contentOn(v, rowsKind), ...(p.canReview ? { status } : {}) }
       const { error } = await supabase.from('participations').update(payload).eq('id', row.id)
       if (error) throw error
     },
