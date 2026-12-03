@@ -46,3 +46,9 @@ do $$ begin
   perform cron.schedule('client-errors-cleanup', '20 3 * * *', $c$delete from public.client_errors where at < now() - interval '30 days'$c$);
 exception when others then null;
 end $$;
+
+-- PostgREST runs app.pre_request() before every request, also for people who are not
+-- signed in (the /join form). Without usage on schema app those requests failed with
+-- "permission denied for schema app". The app schema is not exposed through the API,
+-- so this only lets anon run the functions it is already granted.
+grant usage on schema app to anon;

@@ -13,3 +13,8 @@ do $$ begin
   end if;
   raise notice 'ALL GRANTS TESTS PASSED';
 end $$;
+-- not signed in: the pre-request hook and the /join form work
+set role anon;
+select app.pre_request();
+select public.join_form();
+reset role;
