@@ -4,7 +4,7 @@ import { ArrowLeft, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { VolunteerName } from '@/components/VolunteerLink'
-import { Badge, Button, Card, Empty, Input, PageHeader, Select, Spinner } from '@/components/ui'
+import { Badge, Button, Card, Empty, Input, PageHeader, Select, Spinner, Tabs } from '@/components/ui'
 import { fmtDateTime, fmtShort, fmtTime } from '@/lib/data'
 import { PERMISSION_LABEL, type Permission } from '@/lib/permissions'
 import { supabase } from '@/lib/supabase'
@@ -208,7 +208,7 @@ const PAGE = 60
 const TONE = { INSERT: 'green', UPDATE: 'blue', DELETE: 'red' } as const
 const VERB = { INSERT: 'إضافة', UPDATE: 'تعديل', DELETE: 'مسح' } as const
 
-export default function AuditLog() {
+function Changes() {
   const [area, setArea] = useState('')
   const [actor, setActor] = useState('')
   const [search, setSearch] = useState('')
@@ -245,7 +245,6 @@ export default function AuditLog() {
 
   return (
     <>
-      <PageHeader title="السجل" subtitle="كل تغيير في السيستم: مين عمله، وعمل إيه، وإيه اللي اتغير" />
       <Card className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Select value={area} onChange={(e) => setArea(e.target.value)} placeholder="كل الأقسام" options={SECTIONS.map((x) => ({ value: x.key, label: x.label }))} />
         <Select value={actor} onChange={(e) => setActor(e.target.value)} placeholder="كل الناس" options={actors.data ?? []} />
@@ -311,5 +310,55 @@ export default function AuditLog() {
         </div>
       )}
     </>
+  )
+}
+
+export default function AuditLog() {
+  const [tab, setTab] = useState<'changes' | 'errors'>('changes')
+  return (
+    <>
+      <PageHeader title="السجل" subtitle="كل تغيير في السيستم: مين عمله، وعمل إيه، وإيه اللي اتغير" />
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { value: 'changes' as const, label: 'التغييرات' },
+          { value: 'errors' as const, label: 'أخطاء الموقع' },
+        ]}
+      />
+      {tab === 'changes' ? <Changes /> : <ClientErrors />}
+    </>
+  )
+}
+
+/** Errors the site hit on people's phones (last 30 days). */
+function ClientErrors() {
+  const q = useQuery({
+    queryKey: ['client-errors'],
+    queryFn: async () => {
+      const { data, error } = await supabase.from('client_errors').select('*').order('at', { ascending: false }).limit(200)
+      if (error) throw error
+      return data as { id: number; at: string; email: string | null; path: string | null; message: string; stack: string | null; user_agent: string | null; version: string | null }[]
+    },
+  })
+  if (q.isLoading) return <Spinner />
+  if (!q.data?.length) return <Empty title="مفيش أخطاء في آخر 30 يوم" />
+  return (
+    <Card className="divide-y divide-line p-0">
+      <p className="px-4 py-3 text-sm text-muted">الأخطاء اللي ظهرت عند الناس وهم بيستخدموا الموقع. ابعتها للمبرمج زي ما هي.</p>
+      {q.data.map((e) => (
+        <details key={e.id} className="px-4 py-2.5 text-sm">
+          <summary className="cursor-pointer">
+            <span className="font-semibold">{e.message}</span>
+            <span className="ms-2 text-xs text-muted">
+              {fmtDateTime(e.at)} · {e.email ?? 'مش داخل'} · {e.path}
+            </span>
+          </summary>
+          <pre dir="ltr" className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap rounded-lg bg-surface p-2 text-xs">
+            {[e.stack, e.user_agent, e.version].filter(Boolean).join('\n\n')}
+          </pre>
+        </details>
+      ))}
+    </Card>
   )
 }

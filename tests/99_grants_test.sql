@@ -8,7 +8,7 @@ do $$ begin
   if exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
               where n.nspname in ('public','students') and p.prokind = 'f'
                 and has_function_privilege('anon', p.oid, 'execute')
-                and p.proname not in ('join_form', 'join_activity', 'my_context')) then
+                and p.proname not in ('join_form', 'join_activity', 'my_context', 'report_error')) then
     raise exception 'FAIL: other functions open to anon';
   end if;
   raise notice 'ALL GRANTS TESTS PASSED';

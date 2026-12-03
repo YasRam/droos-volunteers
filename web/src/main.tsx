@@ -1,3 +1,4 @@
+import { watchErrors } from '@/lib/errorReport'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
@@ -17,8 +18,11 @@ import { isEn, startEnglish } from '@/lib/i18n'
 import { reloadOnce } from '@/components/PageErrorBoundary'
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 30_000 } },
+  // 2 minutes: moving between pages reuses what was loaded instead of downloading it again
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 120_000 } },
 })
+
+watchErrors()
 
 if (isEn) void startEnglish()
 

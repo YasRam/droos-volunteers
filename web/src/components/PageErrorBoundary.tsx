@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Button, Card } from '@/components/ui'
+import { reportError } from '@/lib/errorReport'
 
 /** A page that fails to load or crashes shows this instead of a white screen. */
 export class PageErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -11,6 +12,7 @@ export class PageErrorBoundary extends Component<{ children: ReactNode }, { fail
   componentDidCatch(error: unknown) {
     // A page file from an older version that no longer exists: load the new version once
     if (isChunkError(error)) reloadOnce()
+    else reportError(error)
   }
   render() {
     if (!this.state.failed) return this.props.children
