@@ -47,8 +47,12 @@ test('add a value to a list in the settings', async ({ page }) => {
   await page.goto('/admin')
   await page.getByRole('button', { name: /^الحدث/ }).first().click()
   await page.getByPlaceholder('قيمة جديدة').fill('ورشة فنية')
-  await page.getByPlaceholder('قيمة جديدة').press('Enter')
-  await expect(page.getByText('اتضافت')).toBeVisible()
+  await page.getByRole('button', { name: 'إضافة', exact: true }).click()
+  const bad = page.locator('[data-sonner-toast][data-type="error"]')
+  await Promise.race([
+    expect(page.locator('[data-sonner-toast]').getByText('اتضافت')).toBeVisible({ timeout: 10_000 }),
+    bad.first().waitFor({ timeout: 10_000 }).then(async () => { throw new Error('toast: ' + (await bad.first().innerText())) }),
+  ])
   expect(problems, problems.join('\n')).toEqual([])
 })
 
@@ -59,9 +63,9 @@ test('add a new student from the form', async ({ page }) => {
   await page.getByLabel('اسم الطالب رباعي').fill('يوسف محمود حسن علي')
   await page.getByLabel('الرقم القومي للطالب').fill('31501010212345')
   await page.getByLabel('السنة الدراسية').selectOption({ index: 1 })
-  await page.getByLabel('العنوان', { exact: true }).fill('سيدي بشر')
-  await page.getByLabel('اسم المدرسة', { exact: true }).fill('مدرسة النصر')
-  await page.getByLabel('اسم الأم', { exact: true }).fill('سعاد أحمد علي')
+  await page.getByLabel(/^العنوان/).fill('سيدي بشر')
+  await page.getByLabel(/^اسم المدرسة/).fill('مدرسة النصر')
+  await page.getByLabel(/^اسم الأم/).fill('سعاد أحمد علي')
   await page.getByPlaceholder('01xxxxxxxxx أو 03xxxxxxx').first().fill('01033334444')
   await page.getByLabel('رقم ولي الأمر').fill('01022223333')
   await page.getByRole('button', { name: 'حفظ', exact: true }).click()
