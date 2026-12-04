@@ -1,407 +1,222 @@
-import { supabase } from "@/lib/supabase";
-import { errorMessage } from "@/lib/errors";
-import type { ParsedRow } from "@/lib/excel";
-import { normName } from "@/lib/studentSheet";
+import { supabase } from '@/lib/supabase'
+import { errorMessage } from '@/lib/errors'
+import type { ParsedRow } from '@/lib/excel'
+import { normName } from '@/lib/studentSheet'
 
 export interface ImportResult {
-  inserted: number;
+  inserted: number
   /** added, but with something left out (e.g. attendee names that aren't volunteers) */
-  warnings?: { line: number; reason: string }[];
-  skipped: { line: number; reason: string }[];
-  failed: { line: number; reason: string }[];
+  warnings?: { line: number; reason: string }[]
+  skipped: { line: number; reason: string }[]
+  failed: { line: number; reason: string }[]
 }
 
 const VOLUNTEER_FIELDS = [
-  "full_name_ar",
-  "full_name_en",
-  "phone",
-  "whatsapp",
-  "email",
-  "qualification",
-  "job",
-  "area",
-  "availability_notes",
-  "referral_source",
-  "registered_at",
-  "status",
-  "main_committee",
-  "sub_committee",
-  "contacted",
-  "passed_committee_test",
-  "joined_group",
-  "is_active",
-  "bought_tshirt",
-  "attended_minicamp",
-  "minicamp_date",
-] as const;
-const HR_FIELDS = [
-  "acceptance",
-  "interview_date",
-  "interviewer",
-  "hr_notes",
-] as const;
+  'full_name_ar', 'full_name_en', 'phone', 'whatsapp', 'email', 'qualification', 'job', 'area',
+  'availability_notes', 'referral_source', 'registered_at', 'status', 'main_committee', 'sub_committee',
+  'contacted', 'passed_committee_test', 'joined_group', 'is_active', 'bought_tshirt', 'attended_minicamp', 'minicamp_date',
+] as const
+const HR_FIELDS = ['acceptance', 'interview_date', 'interviewer', 'hr_notes'] as const
 
 const pick = (values: Record<string, unknown>, keys: readonly string[]) =>
-  Object.fromEntries(
-    keys
-      .filter((k) => values[k] !== null && values[k] !== undefined)
-      .map((k) => [k, values[k]]),
-  );
+  Object.fromEntries(keys.filter((k) => values[k] !== null && values[k] !== undefined).map((k) => [k, values[k]]))
 
 /** Runs `fn` over `items` with at most `limit` in flight, keeping the order of results. */
-async function pool<T, R>(
-  items: T[],
-  limit: number,
-  fn: (item: T) => Promise<R>,
-  onProgress?: (done: number) => void,
-) {
-  const out: R[] = new Array(items.length);
-  let next = 0;
-  let done = 0;
+async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>, onProgress?: (done: number) => void) {
+  const out: R[] = new Array(items.length)
+  let next = 0
+  let done = 0
   await Promise.all(
     Array.from({ length: Math.min(limit, items.length) }, async () => {
       while (next < items.length) {
-        const i = next++;
-        out[i] = await fn(items[i]);
-        onProgress?.(++done);
+        const i = next++
+        out[i] = await fn(items[i])
+        onProgress?.(++done)
       }
     }),
-  );
-  return out;
+  )
+  return out
 }
 
 async function fetchColumn(table: string, column: string) {
-  const out: string[] = [];
+  const out: string[] = []
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase
-      .from(table)
-      .select(column)
-      .not(column, "is", null)
-      .range(from, from + 999);
-    if (error) throw error;
-    out.push(
-      ...(data as unknown as Record<string, string>[]).map((r) =>
-        String(r[column]).toLowerCase(),
-      ),
-    );
-    if (data.length < 1000) return out;
+    const { data, error } = await supabase.from(table).select(column).not(column, 'is', null).range(from, from + 999)
+    if (error) throw error
+    out.push(...(data as unknown as Record<string, string>[]).map((r) => String(r[column]).toLowerCase()))
+    if (data.length < 1000) return out
   }
 }
 
-export async function importVolunteers(
-  rows: ParsedRow[],
-  onProgress: (done: number) => void,
-): Promise<ImportResult> {
-  const result: ImportResult = { inserted: 0, skipped: [], failed: [] };
-  const [phones, emails, nids] = await Promise.all([
-    fetchColumn("volunteers", "phone"),
-    fetchColumn("volunteers", "email"),
-    fetchColumn("volunteer_private", "national_id"),
-  ]);
-  const seen = {
-    phone: new Set(phones),
-    email: new Set(emails),
-    nid: new Set(nids),
-  };
+export async function importVolunteers(rows: ParsedRow[], onProgress: (done: number) => void): Promise<ImportResult> {
+  const result: ImportResult = { inserted: 0, skipped: [], failed: [] }
+  const [phones, emails, nids] = await Promise.all([fetchColumn('volunteers', 'phone'), fetchColumn('volunteers', 'email'), fetchColumn('volunteer_private', 'national_id')])
+  const seen = { phone: new Set(phones), email: new Set(emails), nid: new Set(nids) }
 
-  const todo: ParsedRow[] = [];
+  const todo: ParsedRow[] = []
   for (const r of rows) {
-    const v = r.values;
-    const dup =
-      v.phone && seen.phone.has(String(v.phone))
-        ? "التليفون متسجل قبل كده"
-        : v.email && seen.email.has(String(v.email))
-          ? "الإيميل متسجل قبل كده"
-          : v.national_id && seen.nid.has(String(v.national_id))
-            ? "الرقم القومي متسجل قبل كده"
-            : null;
+    const v = r.values
+    const dup = v.phone && seen.phone.has(String(v.phone))
+      ? 'التليفون متسجل قبل كده'
+      : v.email && seen.email.has(String(v.email))
+        ? 'الإيميل متسجل قبل كده'
+        : v.national_id && seen.nid.has(String(v.national_id))
+          ? 'الرقم القومي متسجل قبل كده'
+          : null
     if (dup) {
-      result.skipped.push({ line: r.line, reason: dup });
-      continue;
+      result.skipped.push({ line: r.line, reason: dup })
+      continue
     }
-    if (v.phone) seen.phone.add(String(v.phone));
-    if (v.email) seen.email.add(String(v.email));
-    if (v.national_id) seen.nid.add(String(v.national_id));
-    todo.push(r);
+    if (v.phone) seen.phone.add(String(v.phone))
+    if (v.email) seen.email.add(String(v.email))
+    if (v.national_id) seen.nid.add(String(v.national_id))
+    todo.push(r)
   }
 
-  await pool(
-    todo,
-    4,
-    async (r) => {
-      const v = r.values;
-      const { data, error } = await supabase
-        .from("volunteers")
-        .insert(pick(v, VOLUNTEER_FIELDS))
-        .select("id")
-        .single();
-      if (error)
-        return result.failed.push({
-          line: r.line,
-          reason: errorMessage(error),
-        });
-      const id = (data as { id: string }).id;
-      const problems: string[] = [];
-      if (v.national_id) {
-        const { error: e } = await supabase
-          .from("volunteer_private")
-          .update({ national_id: v.national_id })
-          .eq("volunteer_id", id);
-        if (e) problems.push("الرقم القومي: " + errorMessage(e));
-      }
-      const hr = pick(v, HR_FIELDS);
-      if (Object.keys(hr).length) {
-        const { error: e } = await supabase
-          .from("volunteer_hr")
-          .update(hr)
-          .eq("volunteer_id", id);
-        if (e) problems.push("بيانات المقابلة: " + errorMessage(e));
-      }
-      result.inserted++;
-      if (problems.length)
-        result.failed.push({
-          line: r.line,
-          reason: "اتضاف، بس: " + problems.join(" · "),
-        });
-    },
-    onProgress,
-  );
-  return result;
+  await pool(todo, 4, async (r) => {
+    const v = r.values
+    const { data, error } = await supabase.from('volunteers').insert(pick(v, VOLUNTEER_FIELDS)).select('id').single()
+    if (error) return result.failed.push({ line: r.line, reason: errorMessage(error) })
+    const id = (data as { id: string }).id
+    const problems: string[] = []
+    if (v.national_id) {
+      const { error: e } = await supabase.from('volunteer_private').update({ national_id: v.national_id }).eq('volunteer_id', id)
+      if (e) problems.push('الرقم القومي: ' + errorMessage(e))
+    }
+    const hr = pick(v, HR_FIELDS)
+    if (Object.keys(hr).length) {
+      const { error: e } = await supabase.from('volunteer_hr').update(hr).eq('volunteer_id', id)
+      if (e) problems.push('بيانات المقابلة: ' + errorMessage(e))
+    }
+    result.inserted++
+    if (problems.length) result.failed.push({ line: r.line, reason: 'اتضاف، بس: ' + problems.join(' · ') })
+  }, onProgress)
+  return result
 }
 
 async function volunteerIndex() {
-  const ids = new Map<string, string>();
-  // the same name for two volunteers can't be told apart
-  const byName = new Map<string, string | null>();
+  const ids = new Map<string, string>()
+  // the same name for two volunteers can't be told apart: those rows need the code
+  const byName = new Map<string, string | null>()
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase
-      .from("volunteers")
-      .select("id, code, full_name_ar")
-      .range(from, from + 999);
-    if (error) throw error;
+    const { data, error } = await supabase.from('volunteers').select('id, code, full_name_ar').range(from, from + 999)
+    if (error) throw error
     for (const r of data) {
-      ids.set(String(r.code).toUpperCase(), r.id);
-      const k = normName(r.full_name_ar);
-      byName.set(k, byName.has(k) ? null : r.id);
+      ids.set(String(r.code).toUpperCase(), r.id)
+      const k = normName(r.full_name_ar)
+      byName.set(k, byName.has(k) ? null : r.id)
     }
-    if (data.length < 1000) break;
+    if (data.length < 1000) break
   }
-  return { ids, byName };
+  return { ids, byName }
 }
 
+const splitNames = (v: unknown) =>
+  String(v ?? '')
+    .split(/[،,\n]/)
+    .map((x) => x.trim())
+    .filter(Boolean)
+
 /** Meetings and family days: one row each, with the attendees by name; save_meeting adds their participations. */
-export async function importMeetings(
-  rows: ParsedRow[],
-  onProgress: (done: number) => void,
-): Promise<ImportResult> {
-  const result: ImportResult = {
-    inserted: 0,
-    skipped: [],
-    failed: [],
-    warnings: [],
-  };
-  const { byName } = await volunteerIndex();
-  const existing = new Set<string>();
+export async function importMeetings(rows: ParsedRow[], onProgress: (done: number) => void): Promise<ImportResult> {
+  const result: ImportResult = { inserted: 0, skipped: [], failed: [], warnings: [] }
+  const { byName } = await volunteerIndex()
+  const existing = new Set<string>()
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase
-      .from("meetings")
-      .select("meeting_date, event, committee")
-      .range(from, from + 999);
-    if (error) throw error;
-    for (const m of data)
-      existing.add(`${m.meeting_date}|${m.event}|${m.committee}`);
-    if (data.length < 1000) break;
+    const { data, error } = await supabase.from('meetings').select('meeting_date, event, committee').range(from, from + 999)
+    if (error) throw error
+    for (const m of data) existing.add(`${m.meeting_date}|${m.event}|${m.committee}`)
+    if (data.length < 1000) break
   }
-  await pool(
-    rows,
-    3,
-    async (r) => {
-      const v = r.values;
-      const k = `${v.meeting_date}|${v.event}|${v.committee}`;
-      if (existing.has(k))
-        return result.skipped.push({ line: r.line, reason: "متسجل قبل كده" });
-      existing.add(k);
-      const names = String(v.attendees ?? "")
-        .split(/[،,\n]/)
-        .map((x) => x.trim())
-        .filter(Boolean);
-      const ids: string[] = [];
-      const unknown: string[] = [];
-      for (const n of names) {
-        const id = byName.get(normName(n));
-        if (id) {
-          if (!ids.includes(id)) ids.push(id);
-        } else unknown.push(n);
-      }
-      const head = v.head_name
-        ? byName.get(normName(String(v.head_name)))
-        : null;
-      const { error } = await supabase.rpc("save_meeting", {
-        p: {
-          ...pick(v, [
-            "meeting_date",
-            "event",
-            "committee",
-            "meeting_type",
-            "goal",
-            "achievements",
-            "minutes_link",
-          ]),
-          head_id: head ?? "",
-          head_name: head ? "" : (v.head_name ?? ""),
-          attendees_extra: Number(v.attendees_extra) || 0,
-        },
-        p_attendees: ids,
-      });
-      if (error)
-        return result.failed.push({
-          line: r.line,
-          reason: errorMessage(error),
-        });
-      result.inserted++;
-      if (unknown.length)
-        result.warnings!.push({
-          line: r.line,
-          reason: `اتسجل من غير: ${unknown.join("، ")} (مش متطوعين بالاسم ده)`,
-        });
-    },
-    onProgress,
-  );
-  return result;
+  await pool(rows, 3, async (r) => {
+    const v = r.values
+    const k = `${v.meeting_date}|${v.event}|${v.committee}`
+    if (existing.has(k)) return result.skipped.push({ line: r.line, reason: 'متسجل قبل كده' })
+    existing.add(k)
+    const ids: string[] = []
+    const unknown: string[] = []
+    for (const n of splitNames(v.attendees)) {
+      const id = byName.get(normName(n))
+      if (!id) unknown.push(n)
+      else if (!ids.includes(id)) ids.push(id)
+    }
+    const head = v.head_name ? byName.get(normName(String(v.head_name))) : null
+    const { error } = await supabase.rpc('save_meeting', {
+      p: {
+        ...pick(v, ['meeting_date', 'event', 'committee', 'meeting_type', 'goal', 'achievements', 'minutes_link']),
+        head_id: head ?? '',
+        head_name: head ? '' : (v.head_name ?? ''),
+        attendees_extra: Number(v.attendees_extra) || 0,
+      },
+      p_attendees: ids,
+    })
+    if (error) return result.failed.push({ line: r.line, reason: errorMessage(error) })
+    result.inserted++
+    if (unknown.length) result.warnings!.push({ line: r.line, reason: `اتسجل من غير: ${unknown.join('، ')} (مش متطوعين بالاسم ده)` })
+  }, onProgress)
+  return result
 }
 
 /** Camps: the camp (made if it isn't there) and who attended, confirmed like HR does. */
-export async function importCamps(
-  rows: ParsedRow[],
-  onProgress: (done: number) => void,
-): Promise<ImportResult> {
-  const result: ImportResult = {
-    inserted: 0,
-    skipped: [],
-    failed: [],
-    warnings: [],
-  };
-  const { byName } = await volunteerIndex();
-  const { data: camps, error } = await supabase
-    .from("camps")
-    .select("id, kind, camp_date");
-  if (error) throw error;
-  const found = new Map(
-    (camps ?? []).map((c) => [`${c.kind}|${c.camp_date}`, c.id as string]),
-  );
+export async function importCamps(rows: ParsedRow[], onProgress: (done: number) => void): Promise<ImportResult> {
+  const result: ImportResult = { inserted: 0, skipped: [], failed: [], warnings: [] }
+  const { byName } = await volunteerIndex()
+  const { data: camps, error } = await supabase.from('camps').select('id, kind, camp_date')
+  if (error) throw error
+  const found = new Map((camps ?? []).map((c) => [`${c.kind}|${c.camp_date}`, c.id as string]))
   // one at a time: two rows of the same camp must not make it twice
-  await pool(
-    rows,
-    1,
-    async (r) => {
-      const v = r.values;
-      const k = `${v.kind}|${v.camp_date}`;
-      let id = found.get(k);
-      if (!id) {
-        const { data, error: e } = await supabase
-          .from("camps")
-          .insert({
-            ...pick(v, [
-              "kind",
-              "title",
-              "camp_date",
-              "end_date",
-              "place",
-              "notes",
-            ]),
-            registration_open: false,
-          })
-          .select("id")
-          .single();
-        if (e)
-          return result.failed.push({ line: r.line, reason: errorMessage(e) });
-        id = (data as { id: string }).id;
-        found.set(k, id);
+  await pool(rows, 1, async (r) => {
+    const v = r.values
+    const k = `${v.kind}|${v.camp_date}`
+    let id = found.get(k)
+    if (!id) {
+      const { data, error: e } = await supabase
+        .from('camps')
+        .insert({ ...pick(v, ['kind', 'title', 'camp_date', 'end_date', 'place', 'notes']), registration_open: false })
+        .select('id')
+        .single()
+      if (e) return result.failed.push({ line: r.line, reason: errorMessage(e) })
+      id = (data as { id: string }).id
+      found.set(k, id)
+    }
+    const unknown: string[] = []
+    const problems: string[] = []
+    for (const n of splitNames(v.attendees)) {
+      const vid = byName.get(normName(n))
+      if (!vid) {
+        unknown.push(n)
+        continue
       }
-      const unknown: string[] = [];
-      const problems: string[] = [];
-      for (const n of String(v.attendees ?? "")
-        .split(/[،,\n]/)
-        .map((x) => x.trim())
-        .filter(Boolean)) {
-        const vid = byName.get(normName(n));
-        if (!vid) {
-          unknown.push(n);
-          continue;
-        }
-        const { error: e } = await supabase.rpc("set_camp_attendance", {
-          p_camp: id,
-          p_volunteer: vid,
-          p_attended: true,
-        });
-        if (e) problems.push(`${n}: ${errorMessage(e)}`);
-      }
-      result.inserted++;
-      if (unknown.length)
-        result.warnings!.push({
-          line: r.line,
-          reason: `اتسجل من غير: ${unknown.join("، ")} (مش متطوعين بالاسم ده)`,
-        });
-      if (problems.length)
-        result.warnings!.push({ line: r.line, reason: problems.join(" · ") });
-    },
-    onProgress,
-  );
-  return result;
+      const { error: e } = await supabase.rpc('set_camp_attendance', { p_camp: id, p_volunteer: vid, p_attended: true })
+      if (e) problems.push(`${n}: ${errorMessage(e)}`)
+    }
+    result.inserted++
+    if (unknown.length) result.warnings!.push({ line: r.line, reason: `اتسجل من غير: ${unknown.join('، ')} (مش متطوعين بالاسم ده)` })
+    if (problems.length) result.warnings!.push({ line: r.line, reason: problems.join(' · ') })
+  }, onProgress)
+  return result
 }
 
-export async function importParticipations(
-  rows: ParsedRow[],
-  onProgress: (done: number) => void,
-): Promise<ImportResult> {
-  const result: ImportResult = { inserted: 0, skipped: [], failed: [] };
-  const { ids, byName } = await volunteerIndex();
+export async function importParticipations(rows: ParsedRow[], onProgress: (done: number) => void): Promise<ImportResult> {
+  const result: ImportResult = { inserted: 0, skipped: [], failed: [] }
+  const { ids, byName } = await volunteerIndex()
 
-  await pool(
-    rows,
-    6,
-    async (r) => {
-      const v = r.values;
-      let volunteerId: string | null | undefined;
-      if (v.volunteer_code) {
-        volunteerId = ids.get(String(v.volunteer_code));
-        if (!volunteerId)
-          return result.failed.push({
-            line: r.line,
-            reason: `مفيش متطوع بالكود ${v.volunteer_code}`,
-          });
-      } else {
-        volunteerId = byName.get(normName(String(v.volunteer_name)));
-        if (volunteerId === null)
-          return result.failed.push({
-            line: r.line,
-            reason: `فيه أكتر من متطوع اسمه «${v.volunteer_name}»: اكتب الكود`,
-          });
-        if (!volunteerId)
-          return result.failed.push({
-            line: r.line,
-            reason: `مفيش متطوع اسمه «${v.volunteer_name}»`,
-          });
-      }
-      const payload = {
-        ...pick(v, [
-          "activity_date",
-          "event",
-          "subject",
-          "grade",
-          "place",
-          "beneficiaries",
-          "notes",
-        ]),
-        volunteer_id: volunteerId,
-      };
-      const { error } = await supabase.from("participations").insert(payload);
-      if (!error) return result.inserted++;
-      if (error.code === "23505")
-        return result.skipped.push({ line: r.line, reason: "متسجلة قبل كده" });
-      result.failed.push({ line: r.line, reason: errorMessage(error) });
-    },
-    onProgress,
-  );
-  return result;
+  await pool(rows, 6, async (r) => {
+    const v = r.values
+    let volunteerId: string | null | undefined
+    if (v.volunteer_code) {
+      volunteerId = ids.get(String(v.volunteer_code))
+      if (!volunteerId) return result.failed.push({ line: r.line, reason: `مفيش متطوع بالكود ${v.volunteer_code}` })
+    } else {
+      volunteerId = byName.get(normName(String(v.volunteer_name)))
+      if (volunteerId === null) return result.failed.push({ line: r.line, reason: `فيه أكتر من متطوع اسمه «${v.volunteer_name}»: اكتب الكود` })
+      if (!volunteerId) return result.failed.push({ line: r.line, reason: `مفيش متطوع اسمه «${v.volunteer_name}»` })
+    }
+    const payload = { ...pick(v, ['activity_date', 'event', 'subject', 'grade', 'place', 'beneficiaries', 'notes']), volunteer_id: volunteerId }
+    const { error } = await supabase.from('participations').insert(payload)
+    if (!error) return result.inserted++
+    if (error.code === '23505') return result.skipped.push({ line: r.line, reason: 'متسجلة قبل كده' })
+    result.failed.push({ line: r.line, reason: errorMessage(error) })
+  }, onProgress)
+  return result
 }
