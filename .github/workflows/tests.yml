@@ -1,0 +1,46 @@
+name: Tests
+
+on:
+  push:
+    branches: [main, 'test/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  database:
+    name: Database (permissions, automation, imports)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every test file on a fresh database
+        run: |
+          set -e
+          for t in tests/[1-9]*_test.sql; do
+            echo "::group::$t"
+            DB=ci bash tests/run_local.sh "$t" > /tmp/out.txt 2>&1 || { cat /tmp/out.txt; echo "::error::$t failed"; exit 1; }
+            grep -E "ok:|PASSED" /tmp/out.txt | tail -50 || true
+            echo "::endgroup::"
+          done
+
+  site:
+    name: Site builds
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npm run build
+        env:
+          VITE_SUPABASE_URL: http://127.0.0.1:54321
+          VITE_SUPABASE_ANON_KEY: ci
