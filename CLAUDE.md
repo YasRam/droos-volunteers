@@ -1,0 +1,80 @@
+# CLAUDE.md — اقرا ده الأول (ملخص المشروع لأي جلسة جديدة)
+
+آخر تحديث: 4 ديسمبر 2026. الملف ده بيغني عن قراية الشات القديم. حدّثه بعد أي تغيير مهم.
+
+## المشروع
+سيستم مجاني لـ«نشاط دروس التقوية – فرع إسكندرية» (جمعية رسالة، بالإنجليزي "Droos Taquia"): المتطوعين، المتابعة اليومية، الحصص، الطلاب وأسرهم. PWA عربي RTL.
+- الموقع: https://yasram.github.io/droos-volunteers/ (بينزل لوحده مع كل push على main بـ `.github/workflows/pages.yml`)
+- الكود: github.com/YasRam/droos-volunteers (فرع main)
+- Supabase: مشروع `vxeseshwjcnenddhiuby` (ملك droosmng@gmail.com)
+- صاحب الشغل: ياسر (y.r.a.elnobe@gmail.com). **كلّمه بالعامية المصرية**، الكود والأسماء التقنية إنجليزي، والرد نقط قصيرة: اتعمل إيه وفين في الموقع.
+
+## التوثيق (Claude artifacts — حدّثهم)
+- شيت الطلبات: `81a85373-2041-46b0-86d2-4cca4a4d8616` (Sheets، node `9b728c9c-61be`). كل طلب برقم وحالة (خلص / مستنيك / لسه / اتغير). آخر رقم **#205**. ضيف الجديد بعده.
+- دوك المواصفات: `7c7732fe-3096-497b-bdb4-ab43ac26f1c1` (في أوله «دليل السيستم»).
+- دوك الخطة/الضعف والتحسينات: `855481b6-ba69-4cee-beaa-74ef9860b930`.
+- خريطة الداتابيز: https://claude.ai/artifact/YDwJjpm9rfSSLqhZcXtWDr
+- `docs/API.md`: كل الـ endpoints والـ RPCs.
+
+## الستاك
+- Supabase: Postgres + Auth + Storage + Edge Functions (`supabase/functions/`: account, backup, send-push) + pg_cron.
+- web/: React 19 + Vite + TS + Tailwind v4 + TanStack Query (staleTime 120s) + sonner + lucide + exceljs.
+  - `sdb()` = client للـ schema `students`. `toastError` من `@/lib/errors`. `Tabs` بياخد prop اسمها `tabs`. `Field` بيلف الـ input في `<label>` (الـ hint جزء من اسم الـ label).
+- backup/apps-script: نسخ احتياطي على درايف + شيتات تقارير + إيميلات (setup و setupMail).
+
+## الداتابيز
+- **public:** volunteers, volunteer_hr, participations (المتابعة؛ التحضير مربوط بالحصة بـ `content_of`/`content_on`)، schedule_slots، meetings، camps + camp_registrations، volunteer_feedback، lookups (list/value/parent/form/with_content، unique (list,value,parent))، app_settings، audit_log، notifications، staff_roles، client_errors.
+- **students:** students, guardians, phones, student_private, terms, enrollments, applications, class_sessions, attendance (+marks), groups, schedule_pauses, feedback, notes, accounts, org_info.
+- **app:** دوال security definer: `has_perm(text)`, `my_volunteer_id()`, `is_internal()` + `begin_internal()/end_internal()` (أي أوتوماتيك يتلف فيهم)، `today()`, `notify`, `leads`, `my_committees`, `pre_request` (PostgREST hook، بيشتغل كـ anon كمان — anon محتاج usage على schema app).
+- Grants: migration 45 قفل execute عن anon/public على كل الدوال؛ المفتوح لـ anon: join_form, join_activity, my_context, report_error.
+- آخر migration: `20261204000047_org_page.sql` (كلهم متطبقين على prod). الجديدة رقمها 48.
+
+## طريقة الشغل
+1. تغيير الداتابيز = migration جديدة في `supabase/migrations/`.
+2. اختبار SQL في `tests/NN_*_test.sql`:
+   `sudo service postgresql start && DB=bk bash tests/run_local.sh tests/<file>.sql`
+3. الواجهة: `cd web && npx tsc -b && npx vite build`.
+4. commit + push على main. CI (`tests.yml`) فيه 3 jobs: database (كل tests/[1-9]*_test.sql)، site (tsc+build)، e2e (supabase start محلي + `web/e2e/seed.mjs` + Playwright: 28 صفحة + flows: متطوع جديد، قيمة في القوائم، طالب جديد كامل، المتابعة، صفحة الجمعية). تتبع: `gh api "repos/YasRam/droos-volunteers/actions/workflows/tests.yml/runs?per_page=1"` (gh GraphQL مش شغال، استخدم REST). artifacts بتاعة CI مش بتنزل من هنا (proxy).
+5. تطبيق الـ migration على prod: المتصفح المدمج، تاب Supabase SQL editor. هات raw الملف بالـ commit hash وحطه بـ `monaco.editor.getEditors()[0].getModel().setValue(...)` (مش getModels)، Run، وافق على «Run query»، واقرا النتيجة (`select json_build_object(...)::text` + innerText). لو الشاشة ضيقة resize 1400x900.
+
+## ممنوعات (ثابتة)
+- متطلبش ولا تستقبل باسورد الداتابيز.
+- متكتبش أسرار (OAuth secret، API keys، tokens، كود ربط الباك أب) في أي خانة — ياسر بيلصقها.
+- متدّيش أدوار بـ SQL — من صفحة «الصلاحيات».
+- موافقات جوجل (OAuth consent، agreements) لياسر.
+- الداتا الشخصية (`data/seed_data.sql`, `data/parts`, `data/source`) متترفعش ومتتبعتش.
+
+## قواعد البيزنس اللي اتطلبت (مختصر)
+- **الأدوار:** أدمن، ليدر نشاط، HR، ليدر لجنة (لجنته بس)، تنظيم (يسجل ويوافق الحضور)، متطوع (بياناته + تسجيل حضوره آخر 6 أيام + طلب تعديل).
+- **القوائم:** تتعدل وتتخفي؛ المسح بيسأل يبدل بإيه (من القيم المش مرتبطة)؛ نوع الحدث ممكن يبقى تبع أكتر من حدث، وإعادة التسمية بتغيره تحت كل الأحداث؛ الحدث بيتحدد له تحضير محتوى (`with_content`) من الإعدادات.
+- **المتابعة:** المقابلة نوعها «مقابلة جديدة» والاسم في الملاحظات؛ الاجتماع اللجنة تتكتب في الملاحظات؛ تحضير المحتوى مربوط بالحصة، بيتعمل ويتمسح معاها، وبيتكتب لوحده في المتابعة.
+- **الحصص:** أنواع: تدريس/تأسيس/كورس/امتحان/ورشة/ندوة — النوع بيتسجل للمدرس في المتابعة؛ الورشة والندوة فيهم عدد أولياء الأمور؛ اعتذار/تأجيل/إيقاف؛ إيقافات للكل أو سنة أو مجموعة أو حصة؛ أكتر من مدرس.
+- **الكامبات:** ميني كامب ← كامب ← حفلة تخرج؛ التسجيل يقفل يوم الميعاد؛ HR (أو camps.manage) بيأكد الحضور؛ مش في المتابعة اليومية.
+- **الطلاب:** غياب 3 = تحذير، والحد في الإعدادات = طلب فصل؛ أعياد الميلاد بالشهر في الإحصائيات؛ البطايق اللي قربت تخلص في الإحصائيات؛ قواعد الطلاب في الإعدادات (مفيش تاب لوحده)؛ استمارة طباعة؛ تنزيل Excel؛ صفحة الجمعية للأسرة.
+- **الرفع (Excel):** يراجع العناوين قبل الرفع، يحفظ السليم، ويطلع ملف بالصفوف الفاشلة. الرفع: متطوعين، متابعة يومية، طلاب، حضور حصص.
+- **أوتوماتيك:** تهنئة أعياد ميلاد 8 الصبح، خروج بعد 3 شهور من غير مشاركة، اختبار لجنة بعد 3 شهور، تذكير الحصص، تنبيه البطايق، باك أب، تنضيف client_errors بعد 30 يوم، keepalive يومي.
+- **الفيد باك:** كل 3 شهور، المتطوع مبيشوفش بتاعه، قايمة «محتاجين فيد باك» في الإحصائيات.
+- **الإدارة:** الإدارة بتبعت إيميل شهري، والرد (reply-all) فيه الناس اللي ليها دخول، التطورات، الطلبات، والمتابعات الجديدة. droosmng هو حساب المراسلة.
+- الحساب activitydroos@gmail.com صلاحية تنظيم بس، ومش متفعّل.
+
+## الحالة دلوقتي (4 ديسمبر 2026)
+- **البيانات اتمسحت** بطلب ياسر (`scripts/reset_to_fresh_2026-12-04.sql`) عشان نرفع من جديد على نضافة. نسخة كاملة في schema `backup_20261204` (74 جدول، 834 متطوع، وجدول auth_users). متمسحهاش غير لما ياسر يقول.
+- اللي فاضل: حسابين أدمن (droosmng و y.r.a.elnobe) + defaults أول تشغيل (lookups 27، roles 7، stages 11، rules 12 ...).
+- التجربة مع الناس (pilot) من 5 ديسمبر، أقل من 20 مستخدم يوميًا (free tier كفاية). باك أب كل 5 أيام كفاية.
+- CI أخضر بالكامل.
+
+## مستني من ياسر
+- كود ربط الباك أب (من سكريبت setup) يتلصق في الإعدادات ← البيانات والنسخ الاحتياطية (`backup_config.token_hash` لسه null).
+- تفعيل الإيميلات + إيميل الإدارة من «إيميلات الإدارة» (`mail_settings.enabled=false`).
+- إضافة شيماء عاشور (كانت مكان علا رمضان) كمتطوعة + دورها من «الصلاحيات».
+- قرار التشفير (Post-Quantum): اتفقنا نأجله لبعد أسبوع من التجربة.
+
+## الخطوة الجاية: إدخال البيانات بالترتيب
+1. القوائم (الأحداث وأنواعها + with_content، اللجان، المواد، السنين — بنفس الكتابة اللي في الشيتات).
+2. الهيكل والصلاحيات. 3. صفحة الجمعية، الجروبات، القواعد، المراحل. 4. الترم (القبول ← ترم جديد).
+5. الرفع: متطوعين ← متابعة يومية ← طلاب ← حصص/حضور (صلّح ملف المشاكل قبل اللي بعده).
+6. الجدول الأسبوعي.
+- عرضت أطلّع من `backup_20261204` ملفات Excel نظيفة على التمبلت + قايمة القيم المطلوبة في القوائم (مستني رده).
+
+## لسه متعملش (بعد التجربة)
+دومين خاص (اسم النشاط في شاشة جوجل)، نسخ dev/staging كـ branches بس (main, dev, staging, VOLUNTEER, students)، التشفير، تصليح سكريبت الاستمارة القديم، e2e على مقاس موبايل وflows أكتر (تسجيل حضور، ترم، حضور حصة، كامب).
