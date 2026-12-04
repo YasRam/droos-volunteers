@@ -44,3 +44,46 @@ jobs:
         env:
           VITE_SUPABASE_URL: http://127.0.0.1:54321
           VITE_SUPABASE_ANON_KEY: ci
+
+  e2e:
+    name: Site end to end (local Supabase + Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Start a local Supabase with every migration
+        run: supabase start -x studio,imgproxy,inbucket,edge-runtime,logflare,vector,supavisor,postgres-meta
+      - name: Keys of the local Supabase
+        run: supabase status -o env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' | sed 's/"//g' >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - name: Build the site against the local Supabase
+        working-directory: web
+        run: |
+          # the page's security policy only allows supabase.co: let it reach the local one too
+          sed -i "s#connect-src 'self'#connect-src 'self' http://127.0.0.1:54321 ws://127.0.0.1:54321#; s#img-src 'self'#img-src 'self' http://127.0.0.1:54321#" index.html
+          npx vite build
+        env:
+          BASE_PATH: /
+          VITE_SUPABASE_URL: ${{ env.API_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ env.ANON_KEY }}
+      - run: node e2e/seed.mjs
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - run: npx playwright test
+        working-directory: web
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 7
