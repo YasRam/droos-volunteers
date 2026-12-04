@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase'
 import { errorMessage } from '@/lib/errors'
 import type { ParsedRow } from '@/lib/excel'
+import { normName } from '@/lib/studentSheet'
 
 export interface ImportResult {
   inserted: number
@@ -94,17 +95,30 @@ export async function importVolunteers(rows: ParsedRow[], onProgress: (done: num
 export async function importParticipations(rows: ParsedRow[], onProgress: (done: number) => void): Promise<ImportResult> {
   const result: ImportResult = { inserted: 0, skipped: [], failed: [] }
   const ids = new Map<string, string>()
+  // the same name for two volunteers can't be told apart: those rows need the code
+  const byName = new Map<string, string | null>()
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase.from('volunteers').select('id, code').range(from, from + 999)
+    const { data, error } = await supabase.from('volunteers').select('id, code, full_name_ar').range(from, from + 999)
     if (error) throw error
-    for (const r of data) ids.set(String(r.code).toUpperCase(), r.id)
+    for (const r of data) {
+      ids.set(String(r.code).toUpperCase(), r.id)
+      const k = normName(r.full_name_ar)
+      byName.set(k, byName.has(k) ? null : r.id)
+    }
     if (data.length < 1000) break
   }
 
   await pool(rows, 6, async (r) => {
     const v = r.values
-    const volunteerId = ids.get(String(v.volunteer_code))
-    if (!volunteerId) return result.failed.push({ line: r.line, reason: `مفيش متطوع بالكود ${v.volunteer_code}` })
+    let volunteerId: string | null | undefined
+    if (v.volunteer_code) {
+      volunteerId = ids.get(String(v.volunteer_code))
+      if (!volunteerId) return result.failed.push({ line: r.line, reason: `مفيش متطوع بالكود ${v.volunteer_code}` })
+    } else {
+      volunteerId = byName.get(normName(String(v.volunteer_name)))
+      if (volunteerId === null) return result.failed.push({ line: r.line, reason: `فيه أكتر من متطوع اسمه «${v.volunteer_name}»: اكتب الكود` })
+      if (!volunteerId) return result.failed.push({ line: r.line, reason: `مفيش متطوع اسمه «${v.volunteer_name}»` })
+    }
     const payload = { ...pick(v, ['activity_date', 'event', 'subject', 'grade', 'place', 'beneficiaries', 'notes']), volunteer_id: volunteerId }
     const { error } = await supabase.from('participations').insert(payload)
     if (!error) return result.inserted++

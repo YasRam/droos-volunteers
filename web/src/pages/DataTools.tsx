@@ -163,7 +163,7 @@ function ImportCard() {
           {valid.length > 0 && (
             <>
               <p className="mt-2 text-xs text-muted">
-                أول صفوف: {valid.slice(0, 3).map((r) => String(r.values.full_name_ar ?? `${r.values.volunteer_code} · ${r.values.activity_date} · ${r.values.event}`)).join(' — ')}
+                أول صفوف: {valid.slice(0, 3).map((r) => String(r.values.full_name_ar ?? `${r.values.volunteer_code ?? r.values.volunteer_name} · ${r.values.activity_date} · ${r.values.event}`)).join(' — ')}
               </p>
               <Button className="mt-3" onClick={run} loading={progress !== null}>
                 {progress !== null ? `بيضيف ${progress} من ${valid.length}` : `إضافة ${valid.length} ${KIND_LABEL[kind]}`}

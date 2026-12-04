@@ -50,8 +50,8 @@ export const VOLUNTEER_COLUMNS: Column[] = [
 ]
 
 export const PARTICIPATION_COLUMNS: Column[] = [
-  { key: 'volunteer_code', header: 'كود المتطوع', required: true, width: 10 },
-  { key: 'volunteer_name', header: 'اسم المتطوع', readOnly: true, width: 28 },
+  { key: 'volunteer_code', header: 'كود المتطوع', width: 10 },
+  { key: 'volunteer_name', header: 'اسم المتطوع', width: 28 },
   { key: 'activity_date', header: 'التاريخ', kind: 'date', required: true, width: 12 },
   { key: 'event', header: 'الحدث', required: true, width: 16 },
   { key: 'subject', header: 'نوع الحدث', width: 16 },
@@ -155,7 +155,7 @@ export type ImportKind = 'volunteers' | 'participations'
 
 const SAMPLE: Record<ImportKind, Row> = {
   volunteers: { full_name_ar: 'محمد أحمد علي', phone: '01012345678', email: 'example@gmail.com', status: 'تحت المتابعة', acceptance: 'اختبار' },
-  participations: { volunteer_code: 'V0001', activity_date: '2026-11-20', event: 'تدريس', subject: 'رياضيات', grade: '3 ع', place: 'الفرع', beneficiaries: 12 },
+  participations: { volunteer_code: 'V0001', volunteer_name: 'محمد أحمد علي', activity_date: '2026-11-20', event: 'تدريس', subject: 'رياضيات', grade: '3 ع', place: 'الفرع', beneficiaries: 12 },
 }
 
 export function importColumns(kind: ImportKind) {
@@ -177,9 +177,9 @@ export async function downloadTemplate(kind: ImportKind) {
           { a: 'لو التليفون أو الإيميل أو الرقم القومي متسجل قبل كده، الصف ده بيتخطّى.' },
         ]
       : [
-          { a: 'كود المتطوع زي اللي في الموقع (V0029 مثلًا).' },
+          { a: 'كود المتطوع زي اللي في الموقع (V0029 مثلًا)، أو سيبه فاضي واكتب اسم المتطوع زي ما هو متسجل في الموقع.' },
           { a: 'التاريخ بالشكل ده: 2026-11-20.' },
-          { a: 'التدريس وتحضير المحتوى محتاجين نوع الحدث والسنة الدراسية.' },
+          { a: 'التدريس وتحضير المحتوى محتاجين نوع الحدث (المادة)، والسنة الدراسية لو معروفة.' },
           { a: 'المشاركة المتسجلة قبل كده (نفس المتطوع واليوم والحدث والمادة والسنة) بتتخطّى.' },
         ]),
   ]
@@ -295,8 +295,9 @@ export async function readImport(file: File, kind: ImportKind): Promise<ImportRe
       if (values.acceptance && !ACCEPTANCE.includes(values.acceptance as never)) errors.push('درجة القبول مش من القايمة')
     } else {
       if (values.volunteer_code) values.volunteer_code = String(values.volunteer_code).toUpperCase()
+      if (!values.volunteer_code && !values.volunteer_name) errors.push('اكتب كود المتطوع أو اسمه')
       if (values.beneficiaries !== null && !(Number(values.beneficiaries) > 0)) errors.push('عدد الطلاب لازم رقم أكبر من صفر')
-      if (['تدريس', 'تحضير محتوى'].includes(String(values.event)) && (!values.subject || !values.grade)) errors.push('التدريس محتاج نوع الحدث والسنة')
+      if (['تدريس', 'تحضير محتوى'].includes(String(values.event)) && !values.subject) errors.push('التدريس محتاج نوع الحدث (المادة)')
     }
     out.push({ line: i + 2, values, errors })
   })
