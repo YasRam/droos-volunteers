@@ -55,7 +55,7 @@ jobs:
         with:
           version: latest
       - name: Start a local Supabase with every migration
-        run: supabase start -x studio,imgproxy,inbucket,edge-runtime,logflare,vector,supavisor,postgres-meta
+        run: supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,supavisor,postgres-meta
       - name: Keys of the local Supabase
         run: supabase status -o env | grep -E '^(API_URL|ANON_KEY|SERVICE_ROLE_KEY)=' | sed 's/"//g' >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
