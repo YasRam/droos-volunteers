@@ -46,7 +46,7 @@ test('add a value to a list in the settings', async ({ page }) => {
   await login(page)
   await page.goto('/admin')
   await page.getByRole('button', { name: /^الحدث/ }).first().click()
-  await page.getByPlaceholder('قيمة جديدة').fill('ورشة فنية')
+  await page.getByPlaceholder('قيمة جديدة').fill('نشاط تجربة ' + Date.now())
   await page.getByRole('button', { name: 'إضافة', exact: true }).click()
   const bad = page.locator('[data-sonner-toast][data-type="error"]')
   await Promise.race([
