@@ -77,3 +77,38 @@ test('add a new student from the form', async ({ page }) => {
   await expect(page.getByText('يوسف محمود حسن علي').first()).toBeVisible()
   expect(problems, problems.join('\n')).toEqual([])
 })
+
+async function xlsx(headers: string[], row: (string | number)[]) {
+  const { default: ExcelJS } = await import('exceljs')
+  const wb = new ExcelJS.Workbook()
+  const ws = wb.addWorksheet('البيانات')
+  ws.addRow(headers)
+  ws.addRow(row)
+  return Buffer.from(await wb.xlsx.writeBuffer())
+}
+
+async function upload(page: import('@playwright/test').Page, tab: string, file: Buffer) {
+  await page.goto('/admin?tab=data')
+  await page.getByRole('button', { name: tab, exact: true }).click()
+  await page.locator('input[type=file]').setInputFiles({ name: 'x.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: file })
+  await page.getByRole('button', { name: /^إضافة 1/ }).click()
+  await expect(page.getByText('اتضاف 1').first()).toBeVisible({ timeout: 15_000 })
+}
+
+test('import a meeting with its attendees by name', async ({ page }) => {
+  const problems = watch(page)
+  await login(page)
+  const file = await xlsx(['التاريخ', 'النوع', 'اللجنة', 'المكان', 'الحاضرين'], ['2025-03-01', 'اجتماع', 'تدريس', 'الفرع', 'سارة محمد علي حسن، محمود أحمد سعيد علي'])
+  await upload(page, 'اجتماعات وأيام عائلية', file)
+  await expect(page.getByText('ناقصين')).toHaveCount(0)
+  expect(problems, problems.join('\n')).toEqual([])
+})
+
+test('import an old camp with who attended', async ({ page }) => {
+  const problems = watch(page)
+  await login(page)
+  const file = await xlsx(['النوع', 'الاسم', 'من', 'إلى', 'الحاضرين'], ['كامب', 'كامب فايد', '2024-01-26', '2024-01-29', 'سارة محمد علي حسن'])
+  await upload(page, 'كامبات', file)
+  await expect(page.getByText('ناقصين')).toHaveCount(0)
+  expect(problems, problems.join('\n')).toEqual([])
+})
