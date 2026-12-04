@@ -1,5 +1,8 @@
 import clsx from 'clsx'
-import { Filter, Plus, Search, Upload } from 'lucide-react'
+import { Download, Filter, Plus, Search, Upload } from 'lucide-react'
+import { toast } from 'sonner'
+import { toastError } from '@/lib/errors'
+import { downloadStudents } from '@/lib/studentExport'
 import { lazy, useMemo, useState } from 'react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { Badge, Button, Card, Empty, Field, Input, PageHeader, Select, Spinner } from '@/components/ui'
@@ -11,6 +14,7 @@ import { sdb } from '@/lib/students'
 
 const StudentForm = lazy(() => import('./StudentForm'))
 const StudentDetail = lazy(() => import('./StudentDetail'))
+const StudentPrint = lazy(() => import('./StudentPrint'))
 const Admissions = lazy(() => import('./Admissions'))
 const Groups = lazy(() => import('./Groups'))
 const StudentRequests = lazy(() => import('./StudentRequests'))
@@ -50,6 +54,7 @@ export default function StudentsSection() {
         <Route path="ids" element={a.all ? <ExpiringIdsPage /> : <Navigate to="/students" replace />} />
         <Route path="stats" element={a.all ? <StudentStats /> : <Navigate to="/students" replace />} />
         <Route path=":id/edit" element={a.edit ? <StudentForm /> : <Navigate to="/students" replace />} />
+        <Route path=":id/print" element={a.edit || a.sensitive ? <StudentPrint /> : <Navigate to="/students" replace />} />
         <Route path=":id" element={<StudentDetail />} />
         <Route path="*" element={<Navigate to="/students" replace />} />
       </Routes>
@@ -79,6 +84,7 @@ function StudentList() {
   })
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState<Filters>(EMPTY)
+  const [exporting, setExporting] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'name', desc: false })
   const gradeOrder = useMemo(() => new Map((grades.data ?? []).map((g, i) => [g, i])), [grades.data])
@@ -135,16 +141,38 @@ function StudentList() {
             : undefined
         }
         actions={
-          a.edit && (
-            <div className="flex gap-2">
+          (a.edit || a.all) && (
+            <div className="flex flex-wrap gap-2">
+              {term.data && (
+                <Button
+                  variant="secondary"
+                  loading={exporting}
+                  title={filters.grade ? `طلاب ${filters.grade} وحضورهم` : 'كل طلاب الترم وحضورهم'}
+                  onClick={async () => {
+                    setExporting(true)
+                    try {
+                      const n = await downloadStudents(term.data!, filters.grade || undefined)
+                      toast.success(`اتنزّل ${n} طالب`)
+                    } catch (e) {
+                      toastError(e)
+                    } finally {
+                      setExporting(false)
+                    }
+                  }}
+                >
+                  <Download className="size-4" /> نزّل Excel
+                </Button>
+              )}
               {a.sensitive && (
                 <Button variant="secondary" onClick={() => navigate('/students/import')}>
                   <Upload className="size-4" /> رفع شيت
                 </Button>
               )}
-              <Button onClick={() => navigate('/students/new')}>
-                <Plus className="size-4" /> طالب جديد
-              </Button>
+              {a.edit && (
+                <Button onClick={() => navigate('/students/new')}>
+                  <Plus className="size-4" /> طالب جديد
+                </Button>
+              )}
             </div>
           )
         }

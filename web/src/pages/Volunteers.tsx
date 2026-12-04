@@ -16,6 +16,9 @@ import { ContactLinks, VolunteerName } from '@/components/VolunteerLink'
 import { PersonalFields, personalSchema, toPersonalPayload, type PersonalValues } from './MyProfile'
 import { JOB_KINDS, useJobs } from '@/lib/jobs'
 
+/** Cards on the phone view load a page at a time per status. */
+const PAGE = 50
+
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر']
 
 interface Filters {
@@ -76,6 +79,8 @@ function FullList() {
   const [tshirts, setTshirts] = useState(false)
   const active = Object.entries(filters).filter(([, v]) => v).length
 
+  // the cards (phone view) show a page at a time per status
+  const [shown, setShown] = useState<Record<string, number>>({})
   const rows = useMemo(() => {
     const s = search.trim()
     const month30 = new Date(Date.now() - 30 * DAY).toISOString().slice(0, 10)
@@ -221,9 +226,17 @@ function FullList() {
                 <StatusBadge status={g.status} /> {g.rows.length}
               </h2>
               <Card className="divide-y divide-line p-0">
-                {g.rows.map((v) => (
+                {g.rows.slice(0, shown[g.status] ?? PAGE).map((v) => (
                   <VolunteerRow key={v.id} v={v} acceptance={p.can('hr.view') ? hr.data?.get(v.id)?.acceptance : undefined} onOpen={() => navigate(`/volunteers/${v.id}`)} />
                 ))}
+                {g.rows.length > (shown[g.status] ?? PAGE) && (
+                  <button
+                    className="w-full py-2.5 text-sm font-semibold text-brand-700 hover:bg-surface"
+                    onClick={() => setShown((x) => ({ ...x, [g.status]: (x[g.status] ?? PAGE) + PAGE }))}
+                  >
+                    اعرض {Math.min(PAGE, g.rows.length - (shown[g.status] ?? PAGE))} كمان ({g.rows.length - (shown[g.status] ?? PAGE)} باقيين)
+                  </button>
+                )}
               </Card>
             </section>
           ))}

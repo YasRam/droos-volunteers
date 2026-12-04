@@ -1,3 +1,4 @@
+import OrgInfoEditor from '@/components/OrgInfoEditor'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowDown, ArrowUp, Check, CircleAlert, CircleCheck, Download, Eye, Upload, EyeOff, HardDrive, Link2, Lock, MessageCircle, Pencil, Plus, Trash2, X } from 'lucide-react'
@@ -15,13 +16,13 @@ import { locale } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
 import type { Lookup } from '@/lib/types'
 
-type Tab = 'lists' | 'groups' | 'stages' | 'data' | 'rules'
+type Tab = 'lists' | 'groups' | 'stages' | 'data' | 'rules' | 'org'
 
 export default function Admin() {
   const p = usePermissions()
   const [params, setParams] = useSearchParams()
   const tabs = [
-    ...(p.can('settings.manage') ? [{ value: 'lists' as Tab, label: 'القوائم' }, { value: 'groups' as Tab, label: 'جروبات الواتساب' }] : []),
+    ...(p.can('settings.manage') ? [{ value: 'lists' as Tab, label: 'القوائم' }, { value: 'groups' as Tab, label: 'جروبات الواتساب' }, { value: 'org' as Tab, label: 'صفحة الجمعية' }] : []),
     ...(p.can('stages.manage') ? [{ value: 'stages' as Tab, label: 'مراحل التطوع' }] : []),
     ...(p.can('rules.manage') || p.can('students.edit') ? [{ value: 'rules' as Tab, label: 'القواعد' }] : []),
     ...(p.can('data.export') || p.can('backup.manage') || p.can('settings.manage') ? [{ value: 'data' as Tab, label: 'البيانات والنسخ الاحتياطية' }] : []),
@@ -33,6 +34,7 @@ export default function Admin() {
       <Tabs value={tab} onChange={(t) => setParams({ tab: t })} tabs={tabs} />
       {tab === 'lists' && <Lists />}
       {tab === 'groups' && <Groups />}
+      {tab === 'org' && <OrgInfoEditor />}
       {tab === 'stages' && <StagesSettings withRules={false} />}
       {tab === 'rules' && (
         <div className="grid gap-6 xl:grid-cols-2">

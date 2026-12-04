@@ -107,7 +107,7 @@ export default function VolunteerForm() {
   )
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-4 break-inside-avoid">
       <h2 className="mb-1 rounded bg-brand-50 px-2 py-0.5 text-sm font-bold text-brand-800 print:bg-gray-100">{title}</h2>
@@ -116,7 +116,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function Row({ label, value, wide, ltr }: { label: string; value: unknown; wide?: boolean; ltr?: boolean }) {
+export function Row({ label, value, wide, ltr }: { label: string; value: unknown; wide?: boolean; ltr?: boolean }) {
   const text = value == null || value === '' ? '' : String(value)
   return (
     <div className={`flex gap-2 border-b border-dotted border-gray-300 py-1 ${wide ? 'col-span-2' : ''}`}>
@@ -126,7 +126,7 @@ function Row({ label, value, wide, ltr }: { label: string; value: unknown; wide?
   )
 }
 
-function Sign({ label }: { label: string }) {
+export function Sign({ label }: { label: string }) {
   return (
     <div>
       <div className="h-12 border-b border-gray-500" />
