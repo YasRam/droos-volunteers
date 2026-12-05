@@ -5,7 +5,7 @@ import { ArrowDown, ArrowUp, Check, CircleAlert, CircleCheck, Download, Eye, Upl
 import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Spinner, Tabs } from '@/components/ui'
-import { fmtDateTime } from '@/lib/data'
+import { fmtDateTime, useSetting } from '@/lib/data'
 import { toastError } from '@/lib/errors'
 import { RulesEditor } from '@/components/Rules'
 import { StudentRulesPage } from '@/components/StudentRules'
@@ -107,7 +107,10 @@ const LIST_HINT: Record<string, string> = {
   'مقاس التيشيرت': 'المقاسات في طلب التيشيرت.',
   'صلة ولي الأمر': 'صلة ولي الأمر بالطالب لما مش الأب أو الأم.',
   'نوع المجموعة': 'أنواع مجموعات الطلاب.',
+  'نوع الحدث': 'كل الأنواع (المواد وأنواع النشاط) متقسمة على الأحداث. تقدر تضيف وترتب وتنقل من هنا أو من «الأنواع» جوه «الحدث».',
 }
+// Every list the system uses shows up here, even an empty one, so it can be filled.
+const DEFAULT_ORDER = ['اللجنة', 'الحدث', 'نوع الحدث', 'السنة الدراسية', 'المكان', 'نوع الحصة', 'لمين', 'حالة المتطوع', 'حالة القبول', 'السنة الدراسية للمتطوع', 'مكان الاجتماع', 'مقاس التيشيرت', 'نوع المجموعة', 'صلة ولي الأمر']
 // Which column of the evaluation sheet («اقتراح») an event counts in
 const REPORT_COLUMNS: Record<string, string> = {
   classes: 'عدد الحصص',
@@ -134,19 +137,36 @@ const FORM_LABEL = { teaching: 'مادة + سنة + عدد طلاب', optional: 
 function Lists() {
   const qc = useQueryClient()
   const q = useAllLookups()
+  const savedOrder = useSetting('lists_order')
   const listNames = useMemo(() => {
-    // the event types live under their event, not as a list of their own
-    const names = [...new Set((q.data ?? []).map((r) => r.list))].filter((n) => n !== 'نوع الحدث')
-    return names.sort((a, b) => a.localeCompare(b, 'ar'))
-  }, [q.data])
+    let saved: string[] = []
+    try {
+      saved = JSON.parse(savedOrder.data ?? '[]')
+    } catch {
+      saved = []
+    }
+    return [...new Set([...saved, ...DEFAULT_ORDER, ...(q.data ?? []).map((r) => r.list)])]
+  }, [q.data, savedOrder.data])
+  // The order of the lists themselves: the important ones on top
+  const moveList = async (i: number, dir: -1 | 1) => {
+    const order = [...listNames]
+    const [x] = order.splice(i, 1)
+    order.splice(i + dir, 0, x)
+    const { error } = await supabase.from('app_settings').upsert({ key: 'lists_order', value: JSON.stringify(order) })
+    if (error) return toastError(error)
+    qc.invalidateQueries({ queryKey: ['setting', 'lists_order'] })
+  }
   const [picked, setPicked] = useState('')
   const current = picked || listNames[0] || ''
   const rows = (q.data ?? []).filter((r) => r.list === current)
-  // Move a value up or down: renumber the whole list so the order is always clean
-  const swap = async (list: Lookup[], i: number, dir: -1 | 1) => {
+  // Move a value (arrows or drag): renumber the whole list so the order is always clean
+  const [dragged, setDragged] = useState<number | null>(null)
+  const swap = (list: Lookup[], i: number, dir: -1 | 1) => moveTo(list, i, i + dir)
+  const moveTo = async (list: Lookup[], from: number, to: number) => {
+    if (from === to || to < 0 || to >= list.length) return
     const order = [...list]
-    const [x] = order.splice(i, 1)
-    order.splice(i + dir, 0, x)
+    const [x] = order.splice(from, 1)
+    order.splice(to, 0, x)
     const changed = order.map((r, k) => ({ id: r.id, sort_order: (k + 1) * 10 })).filter((r, k) => order[k].sort_order !== r.sort_order)
     for (const c of changed) {
       const { error } = await supabase.from('lookups').update({ sort_order: c.sort_order }).eq('id', c.id)
@@ -191,23 +211,32 @@ function Lists() {
       {/* list picker: chips on phones, a side list on desktop */}
       <Card className="h-fit p-2">
         <div className="flex gap-1.5 overflow-x-auto lg:flex-col">
-          {listNames.map((n) => (
+          {listNames.map((n, li) => (
+            <div key={n} className="group flex shrink-0 items-center gap-0.5">
+            <div className="hidden flex-col lg:flex">
+              <button onClick={() => moveList(li, -1)} disabled={li === 0} className="text-muted disabled:opacity-20" aria-label={`لفوق: ${n}`} title="القايمة دي لفوق">
+                <ArrowUp className="size-3.5" />
+              </button>
+              <button onClick={() => moveList(li, 1)} disabled={li === listNames.length - 1} className="text-muted disabled:opacity-20" aria-label={`لتحت: ${n}`} title="القايمة دي لتحت">
+                <ArrowDown className="size-3.5" />
+              </button>
+            </div>
             <button
-              key={n}
               onClick={() => {
                 setPicked(n)
                 setOpenEvent(null)
               }}
               className={clsx(
-                'flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-start text-sm font-semibold',
+                'flex flex-1 shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-start text-sm font-semibold',
                 n === current ? 'bg-brand-700 text-white' : 'hover:bg-surface',
               )}
             >
               <span className="flex items-center gap-1.5">
                 {n}
               </span>
-              <span className={clsx('text-xs', n === current ? 'opacity-80' : 'text-muted')}>{(q.data ?? []).filter((r) => r.list === n).length}</span>
+              <span className={clsx('text-xs', n === current ? 'opacity-80' : 'text-muted')}>{(q.data ?? []).filter((r) => r.list === n).length || 'فاضية'}</span>
             </button>
+            </div>
           ))}
         </div>
       </Card>
@@ -216,7 +245,8 @@ function Lists() {
         <Card>
           <p className="font-bold">{current}</p>
           <p className="text-xs text-muted">{LIST_HINT[current] ?? 'قيم بتظهر في الاختيارات.'}</p>
-          {(
+          <p className="mt-1 text-xs text-muted">رتّب القيم بالأسهم أو اسحبها بالماوس: الأهم فوق بيظهر الأول في الاختيارات. ترتيب القوايم نفسها بالأسهم اللي جنب أساميها.</p>
+          {current !== 'نوع الحدث' && (
             <div className="mt-3 flex flex-wrap items-end gap-2">
               <div className="min-w-48 flex-1">
                 <Input value={value} onChange={(e) => setValue(e.target.value)} placeholder="قيمة جديدة" onKeyDown={(e) => e.key === 'Enter' && add.mutate()} />
@@ -228,10 +258,37 @@ function Lists() {
           )}
         </Card>
 
-        {(
+        {current === 'نوع الحدث' && (
+          <div className="space-y-3">
+            {(q.data ?? [])
+              .filter((r) => r.list === 'الحدث')
+              .map((ev) => (
+                <Card key={ev.id} className="p-0">
+                  <p className="px-4 pt-3 text-sm font-bold">
+                    {ev.value} <span className="text-xs font-normal text-muted">({types.filter((t) => t.parent === ev.value).length})</span>
+                  </p>
+                  <EventTypes event={ev.value} types={types.filter((t) => t.parent === ev.value)} onEdit={setEditing} onChange={refresh} />
+                </Card>
+              ))}
+          </div>
+        )}
+        {current !== 'نوع الحدث' && rows.length === 0 && (
+          <Card className="text-sm text-muted">القايمة دي فاضية. ضيف أول قيمة من فوق.</Card>
+        )}
+        {current !== 'نوع الحدث' && rows.length > 0 && (
         <Card className="divide-y divide-line p-0">
           {rows.map((r, i) => (
-            <div key={r.id}>
+            <div
+              key={r.id}
+              draggable
+              onDragStart={() => setDragged(i)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={() => {
+                if (dragged !== null) moveTo(rows, dragged, i)
+                setDragged(null)
+              }}
+              className={clsx('cursor-grab', dragged === i && 'opacity-40')}
+            >
             <div className={clsx('flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5', !r.is_active && 'bg-gray-50')}>
               <div className="flex flex-col">
                 <button onClick={() => swap(rows, i, -1)} disabled={i === 0} className="text-muted disabled:opacity-30" aria-label="لفوق" title="لفوق">
@@ -305,7 +362,7 @@ function Lists() {
           ))}
         </Card>
         )}
-        {current === 'الحدث' && types.some((t) => !t.parent) && (
+        {(current === 'الحدث' || current === 'نوع الحدث') && types.some((t) => !t.parent) && (
           <Card className="p-0">
             <p className="px-4 pt-3 text-sm font-bold">أنواع عامة (من غير حدث)</p>
             <EventTypes event={null} types={types.filter((t) => !t.parent)} onEdit={setEditing} onChange={refresh} />

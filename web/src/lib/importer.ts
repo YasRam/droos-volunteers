@@ -331,6 +331,8 @@ export async function checkImport(kind: 'volunteers' | 'participations' | 'meeti
         if (id === null) r.errors.push(`فيه أكتر من متطوع اسمه «${v.volunteer_name}»: اكتب الكود`)
         else if (!id) r.errors.push(`مفيش متطوع اسمه «${v.volunteer_name}»`)
       }
+      if (!inList('السنة الدراسية', v.grade) && !String(v.grade ?? '').includes('،')) r.warnings.push(`السنة «${v.grade}» مش في القوائم`)
+      if (!inList('المكان', v.place)) r.warnings.push(`المكان «${v.place}» مش في القوائم`)
       if (!inList('الحدث', v.event)) r.warnings.push(`الحدث «${v.event}» مش في القوائم`)
       else if (v.subject && !inList('نوع الحدث', v.subject, v.event)) r.warnings.push(`«${v.subject}» مش من أنواع «${v.event}» في القوائم`)
       if (r.errors.length || !id) continue
@@ -370,6 +372,7 @@ export async function checkImport(kind: 'volunteers' | 'participations' | 'meeti
       const v = r.values
       future(r, 'meeting_date', 'التاريخ')
       if (!inList('اللجنة', v.committee)) r.warnings.push(`اللجنة «${v.committee}» مش في القوائم`)
+      if (!inList('مكان الاجتماع', v.meeting_type)) r.warnings.push(`المكان «${v.meeting_type}» مش في قايمة «مكان الاجتماع»`)
       if (v.head_name && !findName(String(v.head_name))) r.warnings.push(`الهيد «${v.head_name}» مش متطوع بالاسم ده (هيتكتب اسمه بس)`)
       const n = unknownNames(r)
       if (v.attendees && !n && !(Number(v.attendees_extra) > 0)) r.errors.push('ولا اسم من الحاضرين متطوع متسجل')

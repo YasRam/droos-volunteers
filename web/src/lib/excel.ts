@@ -87,7 +87,6 @@ export const CAMP_COLUMNS: Column[] = [
 const CAMP_KINDS = ['ميني كامب', 'كامب', 'حفلة تخرج']
 export const MEETING_EVENT = 'أجتماع'
 export const FAMILY_EVENT = 'يوم عائلي'
-const MEETING_PLACES = ['الفرع', 'اونلاين', 'اوفلاين']
 const KIND_NOUN = { volunteers: 'متطوعين', participations: 'مشاركات', meetings: 'اجتماعات', camps: 'كامبات' } as const
 
 const SCHEDULE_COLUMNS: Column[] = [
@@ -213,7 +212,7 @@ export async function downloadTemplate(kind: ImportKind) {
       : kind === 'meetings'
         ? [
             { a: 'النوع: اجتماع أو يوم عائلي.' },
-            { a: 'المكان: ' + MEETING_PLACES.join(' / ') + ' (لو فاضي: الفرع).' },
+            { a: 'المكان: من قايمة «مكان الاجتماع» في الإعدادات (لو فاضي: الفرع).' },
             { a: 'الحاضرين: أسامي المتطوعين زي ما هي متسجلة في الموقع، بينهم «،». كل حاضر بيتسجله مشاركة في المتابعة لوحده.' },
             { a: 'الاجتماع اللي ليه نفس التاريخ والنوع واللجنة ومتسجل قبل كده بيتخطّى.' },
           ]
@@ -370,7 +369,6 @@ export async function readImport(file: File, kind: ImportKind): Promise<ImportRe
       else if (ev === 'يوم عائلي') values.event = FAMILY_EVENT
       else if (values.event) errors.push('النوع لازم «اجتماع» أو «يوم عائلي»')
       if (!values.meeting_type) values.meeting_type = 'الفرع'
-      else if (!MEETING_PLACES.includes(String(values.meeting_type))) errors.push('المكان لازم ' + MEETING_PLACES.join(' أو '))
       if (values.attendees_extra !== null && !(Number(values.attendees_extra) >= 0)) errors.push('حاضرين من بره لازم رقم')
       if (!values.attendees && !(Number(values.attendees_extra) > 0)) errors.push('اكتب الحاضرين أو عددهم')
     } else if (kind === 'camps') {
