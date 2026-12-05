@@ -180,19 +180,17 @@ export async function importCamps(rows: ParsedRow[], onProgress: (done: number) 
       found.set(k, id)
     }
     const unknown: string[] = []
-    const problems: string[] = []
+    const ids: string[] = []
     for (const n of splitNames(v.attendees)) {
       const vid = byName.get(normName(n))
-      if (!vid) {
-        unknown.push(n)
-        continue
-      }
-      const { error: e } = await supabase.rpc('set_camp_attendance', { p_camp: id, p_volunteer: vid, p_attended: true })
-      if (e) problems.push(`${n}: ${errorMessage(e)}`)
+      if (!vid) unknown.push(n)
+      else if (!ids.includes(vid)) ids.push(vid)
     }
+    // an old camp is recorded as it happened, even when it breaks today's journey rules
+    const { error: e } = await supabase.rpc('import_camp_attendance', { p_camp: id, p_volunteers: ids })
+    if (e) return result.failed.push({ line: r.line, reason: errorMessage(e) })
     result.inserted++
     if (unknown.length) result.warnings!.push({ line: r.line, reason: `اتسجل من غير: ${unknown.join('، ')} (مش متطوعين بالاسم ده)` })
-    if (problems.length) result.warnings!.push({ line: r.line, reason: problems.join(' · ') })
   }, onProgress)
   return result
 }
