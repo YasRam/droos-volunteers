@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { Download, Filter, Plus, Search, Upload } from 'lucide-react'
+import { Download, Filter, Plus, Search } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastError } from '@/lib/errors'
 import { downloadStudents } from '@/lib/studentExport'
@@ -19,7 +19,6 @@ const Admissions = lazy(() => import('./Admissions'))
 const Groups = lazy(() => import('./Groups'))
 const StudentRequests = lazy(() => import('./StudentRequests'))
 const StudentStats = lazy(() => import('./StudentStats'))
-const StudentImport = lazy(() => import('./StudentImport'))
 const ExpiringIdsPage = lazy(() => import('./StudentStats').then((m) => ({ default: () => m.ExpiringIds({}) })))
 
 /** Who may open the students part at all: تنظيم and up, or a volunteer who teaches. */
@@ -49,7 +48,7 @@ export default function StudentsSection() {
         <Route path="admissions" element={a.all ? <Admissions /> : <Navigate to="/students" replace />} />
         <Route path="groups" element={a.all ? <Groups /> : <Navigate to="/students" replace />} />
         <Route path="requests" element={a.review ? <StudentRequests /> : <Navigate to="/students" replace />} />
-        <Route path="import" element={a.edit && a.sensitive ? <StudentImport /> : <Navigate to="/students" replace />} />
+        <Route path="import" element={<Navigate to="/admin?tab=data" replace />} />
         <Route path="rules" element={<Navigate to="/admin?tab=rules" replace />} />
         <Route path="ids" element={a.all ? <ExpiringIdsPage /> : <Navigate to="/students" replace />} />
         <Route path="stats" element={a.all ? <StudentStats /> : <Navigate to="/students" replace />} />
@@ -161,11 +160,6 @@ function StudentList() {
                   }}
                 >
                   <Download className="size-4" /> نزّل Excel
-                </Button>
-              )}
-              {a.sensitive && (
-                <Button variant="secondary" onClick={() => navigate('/students/import')}>
-                  <Upload className="size-4" /> رفع شيت
                 </Button>
               )}
               {a.edit && (

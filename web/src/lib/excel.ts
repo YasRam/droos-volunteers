@@ -126,6 +126,10 @@ function sheet(name: string, columns: Column[], rows: Row[]) {
   }
 }
 
+export async function saveSimple(fileName: string, name: string, columns: Column[], rows: Row[]) {
+  await save([sheet(name, columns, rows)], fileName)
+}
+
 async function save(sheets: ReturnType<typeof sheet>[], fileName: string) {
   const { default: writeExcelFile } = await import('write-excel-file/browser')
   // The library's types model each sheet loosely; our cells follow its documented shapes.

@@ -90,6 +90,7 @@ export default function StudentPrint() {
         </Section>
 
         <Section title="الأسرة والتواصل">
+          <Row label="عدد أفراد البيت" value={p.household_size} />
           <Row label="أبناء أقل من 5" value={p.kids_under_5} />
           <Row label="من 5 لـ 10" value={p.kids_5_to_10} />
           <Row label="ولاد أكبر من 10" value={p.boys_over_10} />

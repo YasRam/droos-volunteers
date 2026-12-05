@@ -2,7 +2,7 @@ import OrgInfoEditor from '@/components/OrgInfoEditor'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowDown, ArrowUp, Check, CircleAlert, CircleCheck, Download, Eye, Upload, EyeOff, HardDrive, Link2, Lock, MessageCircle, Pencil, Plus, Trash2, X } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Spinner, Tabs } from '@/components/ui'
 import { fmtDateTime } from '@/lib/data'
@@ -16,6 +16,7 @@ import { locale } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
 import type { Lookup } from '@/lib/types'
 
+const StudentImport = lazy(() => import('@/pages/students/StudentImport'))
 type Tab = 'lists' | 'groups' | 'stages' | 'data' | 'rules' | 'org'
 
 export default function Admin() {
@@ -25,7 +26,7 @@ export default function Admin() {
     ...(p.can('settings.manage') ? [{ value: 'lists' as Tab, label: 'القوائم' }, { value: 'groups' as Tab, label: 'جروبات الواتساب' }, { value: 'org' as Tab, label: 'صفحة الجمعية' }] : []),
     ...(p.can('stages.manage') ? [{ value: 'stages' as Tab, label: 'مراحل التطوع' }] : []),
     ...(p.can('rules.manage') || p.can('students.edit') ? [{ value: 'rules' as Tab, label: 'القواعد' }] : []),
-    ...(p.can('data.export') || p.can('backup.manage') || p.can('settings.manage') ? [{ value: 'data' as Tab, label: 'البيانات والنسخ الاحتياطية' }] : []),
+    ...(p.can('data.export') || p.can('backup.manage') || p.can('settings.manage') || (p.can('students.edit') && p.can('students.view_sensitive')) ? [{ value: 'data' as Tab, label: 'البيانات والنسخ الاحتياطية' }] : []),
   ]
   const tab = (tabs.find((t) => t.value === params.get('tab'))?.value ?? tabs[0]?.value) as Tab
   return (
@@ -57,6 +58,12 @@ export default function Admin() {
             <section>
               <h2 className="mb-2 font-bold">Excel</h2>
               <DataSection />
+            </section>
+          )}
+          {p.can('students.edit') && p.can('students.view_sensitive') && (
+            <section>
+              <h2 className="mb-2 font-bold">رفع شيت الطلاب</h2>
+              <Suspense fallback={<Spinner />}><StudentImport /></Suspense>
             </section>
           )}
           {p.can('backup.manage') && (

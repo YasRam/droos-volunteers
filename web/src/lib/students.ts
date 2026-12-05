@@ -173,7 +173,30 @@ export function fromNationalId(nid: string): { birth_date: string; gender: 'ذك
 }
 
 /** «محمد أحمد علي» → «أحمد علي»: the father's name from the student's. */
-export const fatherFromStudentName = (name: string) => name.trim().split(/\s+/).slice(1).join(' ')
+// «عبد الله»، «أبو بكر»، «منة الله»، «نور الدين»… are one name, not two.
+const JOIN_NEXT = new Set(['عبد', 'أبو', 'ابو', 'أبو', 'أم', 'ام'])
+const JOIN_PREV = new Set(['الله', 'اللّٰه', 'الدين', 'الزهراء', 'الهدى', 'الإسلام', 'الاسلام', 'العابدين', 'الرحمن', 'الرحيم', 'النبي', 'الحق', 'العرب'])
+
+/** A full name split into its names, a compound name counting as one. */
+export function nameParts(name: string): string[] {
+  const out: string[] = []
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]
+    if (JOIN_NEXT.has(w) && i + 1 < words.length) {
+      out.push(`${w} ${words[++i]}`)
+    } else if (JOIN_PREV.has(w) && out.length) {
+      out[out.length - 1] += ` ${w}`
+    } else out.push(w)
+  }
+  return out
+}
+
+/** The father's name is the student's without his first name, a compound first name («عبد الله»، «منة الله») taken whole. */
+export const fatherFromStudentName = (name: string) => nameParts(name).slice(1).join(' ')
+
+/** «رباعي»: 4 names or more (a compound counts as one). */
+export const isFourPart = (name: string) => nameParts(name).length >= 4
 
 export const PHONE_RE = /^01[0125]\d{8}$/
 /** A landline: 0 + 8 digits (03xxxxxxx). No WhatsApp. */

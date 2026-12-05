@@ -88,4 +88,29 @@ select t.ok((select on_paper from students.rules_status(array[(select sid from i
 reset role;
 select t.ok(exists (select 1 from notifications where recipient_email = '01011112222@family.droos' and title = 'قواعد النشاط اتحدّثت'), 'guardian notified');
 
+-- ---------- the family: siblings, all the guardian's children, guardians report ----------
+-- a sister registered under her mother, with the father's ID on her file
+insert into students.guardians (full_name, relation, phone, national_id) values ('أم أحمد', 'أم', '01233334444', '28001010101012');
+insert into students.students (full_name, guardian_id) select 'منى', id from students.guardians where phone = '01233334444';
+insert into students.student_private (student_id, father_national_id, household_size)
+select id, '27001010101010', 7 from students.students where full_name = 'منى';
+-- someone else's child
+insert into students.students (full_name) values ('غريب');
+insert into students.student_private (student_id, father_national_id) select id, '27009999999999' from students.students where full_name = 'غريب';
+
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","email":"01011112222@family.droos","role":"authenticated"}', false);
+set role authenticated;
+select t.ok(jsonb_array_length((students.family_home())->'children') = 2, 'the father sees the daughter registered under her mother too');
+select t.ok((select count(*) from students.siblings((select sid from ids))) = 1, 'guardian: one sibling');
+select t.ok(not exists (select 1 from students.siblings((select id from students.students where full_name = 'غريب'))), 'guardian: nothing about someone else''s child');
+reset role;
+
+select set_config('request.jwt.claims', '{"email":"f-admin@test.com","role":"authenticated"}', false);
+set role authenticated;
+select t.ok((select string_agg(full_name, ',') from students.siblings((select sid from ids))) = 'منى', 'staff: Ahmed''s sister through the father''s ID');
+select t.ok((select string_agg(full_name, ',') from students.siblings((select id from students.students where full_name = 'منى'))) = 'أحمد', 'and the other way');
+select t.ok((select children from students.guardians_report() where full_name = 'أبو أحمد') = 1, 'guardians report: children per guardian');
+select t.ok((select household_size from students.student_private p join students.students s on s.id = p.student_id where s.full_name = 'منى') = 7, 'household size kept as written');
+reset role;
+
 \echo ALL FAMILY/RULES TESTS PASSED

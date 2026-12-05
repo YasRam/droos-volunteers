@@ -12,6 +12,8 @@ import {
   RELATIONS,
   fatherFromStudentName,
   fromNationalId,
+  isFourPart,
+  nameParts,
   normalizePhone,
   sdb,
   useCurrentTerm,
@@ -71,6 +73,7 @@ interface Form {
   family_support: string
   health_notes: string
   important_notes: string
+  household_size: string
   notes: string
 }
 const BLANK: Form = {
@@ -81,14 +84,19 @@ const BLANK: Form = {
   father_phone: '', mother_phone: '',
   g_kind: 'father', g_name: '', g_relation: 'أم', g_national_id: '', g_phone: '', g_valid_until: '', g_job: '', g_document: '',
   kids_under_5: '', kids_5_to_10: '', boys_over_10: '', girls_over_10: '',
-  family_income: '', family_support: '', health_notes: '', important_notes: '', notes: '',
+  family_income: '', family_support: '', health_notes: '', important_notes: '', household_size: '', notes: '',
 }
 
 const t = (v: string) => v.trim() || null
 const n = (v: string) => (v.trim() === '' ? null : Number(v))
 
 function check(f: Form, isNew: boolean): string | null {
-  if (!t(f.full_name) || f.full_name.trim().split(/\s+/).length < 3) return 'اكتب اسم الطالب ثلاثي على الأقل'
+  if (!t(f.full_name) || nameParts(f.full_name).length < 3) return 'اكتب اسم الطالب ثلاثي على الأقل'
+  const FOUR = ' (الاسم المركب زي «عبد الله» بيتحسب اسم واحد)'
+  if (t(f.father_name) && !isFourPart(f.father_name)) return 'اسم الأب لازم يبقى رباعي' + FOUR
+  if (t(f.mother_name) && !isFourPart(f.mother_name)) return 'اسم الأم لازم يبقى رباعي' + FOUR
+  if (f.g_kind === 'other' && t(f.g_name) && !isFourPart(f.g_name)) return 'اسم ولي الأمر لازم يبقى رباعي' + FOUR
+  if (f.household_size.trim() && !(Number(f.household_size) >= 1 && Number(f.household_size) <= 40)) return 'عدد أفراد البيت من 1 لـ 40'
   if (isNew) {
     if (!NID_RE.test(f.national_id)) return 'الرقم القومي للطالب لازم 14 رقم ويبدأ بـ 2 أو 3'
     if (!fromNationalId(f.national_id)) return 'الرقم القومي للطالب فيه تاريخ ميلاد غلط'
@@ -165,6 +173,7 @@ export default function StudentForm() {
       national_id: str('national_id'), address: str('address'),
       father_name: str('father_name'), father_national_id: str('father_national_id'), father_id_valid_until: str('father_id_valid_until'), father_job: str('father_job'),
       mother_name: str('mother_name'), mother_national_id: str('mother_national_id'), mother_id_valid_until: str('mother_id_valid_until'), mother_job: str('mother_job'),
+      household_size: str('household_size'),
       kids_under_5: str('kids_under_5'), kids_5_to_10: str('kids_5_to_10'), boys_over_10: str('boys_over_10'), girls_over_10: str('girls_over_10'),
       family_income: str('family_income'), family_support: str('family_support'), health_notes: str('health_notes'), important_notes: str('important_notes'),
       phones: phones.length ? phones.map((p) => ({ number: p.number, label: p.label ?? '', is_whatsapp: p.is_whatsapp, is_main_whatsapp: p.is_main_whatsapp })) : BLANK.phones,
@@ -255,6 +264,7 @@ export default function StudentForm() {
         father_name: t(f.father_name), father_national_id: t(f.father_national_id), father_id_valid_until: t(f.father_id_valid_until), father_job: t(f.father_job),
         mother_name: t(f.mother_name), mother_national_id: t(f.mother_national_id), mother_id_valid_until: t(f.mother_id_valid_until), mother_job: t(f.mother_job),
         father_phone: t(normalizePhone(f.father_phone)), mother_phone: t(normalizePhone(f.mother_phone)),
+        household_size: n(f.household_size),
         kids_under_5: n(f.kids_under_5), kids_5_to_10: n(f.kids_5_to_10), boys_over_10: n(f.boys_over_10), girls_over_10: n(f.girls_over_10),
         health_notes: t(f.health_notes), important_notes: t(f.important_notes),
       }
@@ -399,13 +409,13 @@ export default function StudentForm() {
         {showPrivate && (
           <>
             <Section title="الأب">
-              <Field label="اسم الأب" hint="بيتملى لوحده من اسم الطالب">
+              <Field label="اسم الأب رباعي" hint="بيتملى لوحده من اسم الطالب (من غير اسمه الأول)، كمّل الاسم الرابع">
                 <Input value={f.father_name} onChange={(e) => { setFatherTouched(true); set('father_name', e.target.value) }} />
               </Field>
               <ParentFields f={f} set={set} p="father" />
             </Section>
             <Section title="الأم">
-              <Field label="اسم الأم">
+              <Field label="اسم الأم رباعي">
                 <Input value={f.mother_name} onChange={(e) => set('mother_name', e.target.value)} />
               </Field>
               <ParentFields f={f} set={set} p="mother" />
@@ -439,7 +449,7 @@ export default function StudentForm() {
             </Field>
             {f.g_kind === 'other' && (
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="اسم ولي الأمر">
+                <Field label="اسم ولي الأمر رباعي">
                   <Input value={f.g_name} onChange={(e) => set('g_name', e.target.value)} />
                 </Field>
                 <Field label="صلة القرابة">
@@ -478,9 +488,9 @@ export default function StudentForm() {
               <Field label="ولاد أكبر من 10"><Input type="number" min={0} max={20} value={f.boys_over_10} onChange={(e) => set('boys_over_10', e.target.value)} /></Field>
               <Field label="بنات أكبر من 10"><Input type="number" min={0} max={20} value={f.girls_over_10} onChange={(e) => set('girls_over_10', e.target.value)} /></Field>
             </div>
-            <p className="text-xs text-muted">
-              عدد أفراد الأسرة: {[f.kids_under_5, f.kids_5_to_10, f.boys_over_10, f.girls_over_10].reduce((s, x) => s + (Number(x) || 0), 0) + 2} (مع الأب والأم)
-            </p>
+            <Field label="عدد أفراد البيت" hint="اللي عايشين في البيت فعلًا (جد، جدة، أحفاد…)، مش اللي عايشين برة. بيتكتب بالإيد عشان المساعدات">
+              <Input type="number" min={1} max={40} value={f.household_size} onChange={(e) => set('household_size', e.target.value)} />
+            </Field>
             {canFinance && <div className="grid gap-3 sm:grid-cols-2">
               <Field label="دخل الأسرة"><Input value={f.family_income} onChange={(e) => set('family_income', e.target.value)} /></Field>
               <Field label="الدعم اللي بياخدوه" hint="تكافل وكرامة، معاش، …"><Input value={f.family_support} onChange={(e) => set('family_support', e.target.value)} /></Field>

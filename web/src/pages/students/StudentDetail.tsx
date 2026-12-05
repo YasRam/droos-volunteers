@@ -182,6 +182,7 @@ export default function StudentDetail() {
         )}
 
         {(a.contacts || a.sensitive) && <FamilyCard s={s} />}
+        {a.all && <Siblings id={s.id} />}
         {a.all && <FamilyAccessCard studentId={s.id} hasGuardian={Boolean(s.guardian_id)} />}
         <FeedbackCard studentId={s.id} />
       </div>
@@ -220,6 +221,32 @@ function FlagRow({ f }: { f: Flag }) {
         </Button>
       )}
     </div>
+  )
+}
+
+/** Brothers and sisters in the activity: the same guardian or a parent's national ID in common. */
+function Siblings({ id }: { id: string }) {
+  const q = useQuery({
+    queryKey: ['students', 'siblings', id],
+    queryFn: async () => {
+      const { data, error } = await sdb().rpc('siblings', { p_student: id })
+      if (error) throw error
+      return data as { id: string; full_name: string; gender: string | null; birth_date: string | null; grade: string | null }[]
+    },
+  })
+  if (!q.data?.length) return null
+  return (
+    <Card>
+      <h2 className="mb-2 font-bold">إخواته في النشاط ({q.data.length})</h2>
+      <ul className="space-y-1 text-sm">
+        {q.data.map((x) => (
+          <li key={x.id}>
+            <Link to={`/students/${x.id}`} className="font-semibold text-brand-700">{x.full_name}</Link>
+            <span className="text-muted"> {[x.grade, x.gender, ageFrom(x.birth_date) != null ? `${ageFrom(x.birth_date)} سنة` : null].filter(Boolean).join(' · ')}</span>
+          </li>
+        ))}
+      </ul>
+    </Card>
   )
 }
 
@@ -287,6 +314,7 @@ function FamilyCard({ s }: { s: Student }) {
           {row('الأم', [d.priv.mother_name, d.priv.mother_job, d.priv.mother_national_id].filter(Boolean).join(' · '))}
           {row('موبايل الأم', tel(d.priv.mother_phone))}
           {row('بطاقة الأم سارية حتى', card(d.priv.mother_id_valid_until))}
+          {row('عدد أفراد البيت', d.priv.household_size)}
           {row('الأبناء', [d.priv.kids_under_5, d.priv.kids_5_to_10, d.priv.boys_over_10, d.priv.girls_over_10].some((x) => x != null)
             ? `أقل من 5: ${d.priv.kids_under_5 ?? 0} · 5–10: ${d.priv.kids_5_to_10 ?? 0} · ولاد +10: ${d.priv.boys_over_10 ?? 0} · بنات +10: ${d.priv.girls_over_10 ?? 0}` : null)}
           {row('الدخل', d.fin?.family_income)}

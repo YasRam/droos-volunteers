@@ -5,7 +5,9 @@ import { FeedbackDue } from '@/pages/Stats'
 import { cairoToday } from '@/lib/data'
 import { Link } from 'react-router-dom'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { Card, Empty, PageHeader, Select, Spinner, Stat } from '@/components/ui'
+import { Button, Card, Empty, PageHeader, Select, Spinner, Stat } from '@/components/ui'
+import { Download } from 'lucide-react'
+import { saveSimple } from '@/lib/excel'
 import { sdb, useCurrentTerm, useGrades, useMarks, useStudents } from '@/lib/students'
 
 interface Att { student_id: string; mark: string; session: { on_date: string; takes_attendance: boolean; status: string } }
@@ -176,8 +178,56 @@ export default function StudentStats() {
             </table>
           )}
         </Card>
+        <GuardiansReport />
       </div>
     </>
+  )
+}
+
+/** Guardians and how many of their children are with us. */
+function GuardiansReport() {
+  const [all, setAll] = useState(false)
+  const q = useQuery({
+    queryKey: ['students', 'guardians-report'],
+    queryFn: async () => {
+      const { data, error } = await sdb().rpc('guardians_report')
+      if (error) throw error
+      return data as { guardian_id: string; full_name: string; relation: string; phone: string | null; children: number; names: string }[]
+    },
+  })
+  const list = q.data ?? []
+  const shown = all ? list : list.slice(0, 15)
+  const download = () =>
+    saveSimple('أولياء الأمور.xlsx', 'أولياء الأمور', [
+      { key: 'full_name', header: 'ولي الأمر', width: 30 },
+      { key: 'relation', header: 'صلته', width: 10 },
+      { key: 'phone', header: 'التليفون', width: 14 },
+      { key: 'children', header: 'عدد الأبناء', kind: 'number', width: 10 },
+      { key: 'names', header: 'الأبناء', width: 60 },
+    ], list)
+  return (
+    <Card className="lg:col-span-2 overflow-x-auto">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <h2 className="font-bold">أولياء الأمور وعدد أبنائهم ({list.length})</h2>
+        {list.length > 0 && <Button variant="secondary" onClick={download}><Download className="size-4" /> Excel</Button>}
+      </div>
+      {q.isLoading ? <Spinner /> : !list.length ? <p className="text-sm text-muted">مفيش أولياء أمور.</p> : (
+        <table className="w-full text-sm">
+          <thead className="text-muted"><tr><th className="py-1 text-start">ولي الأمر</th><th className="text-start">التليفون</th><th className="text-center">العدد</th><th className="text-start">الأبناء</th></tr></thead>
+          <tbody>
+            {shown.map((g) => (
+              <tr key={g.guardian_id} className="border-t border-line align-top">
+                <td className="py-1.5">{g.full_name} <span className="text-muted">({g.relation})</span></td>
+                <td dir="ltr" className="py-1.5 text-end">{g.phone}</td>
+                <td className="py-1.5 text-center font-bold">{g.children}</td>
+                <td className="py-1.5">{g.names}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {list.length > 15 && <button className="mt-2 text-sm font-semibold text-brand-700" onClick={() => setAll(!all)}>{all ? 'أقل' : `الكل (${list.length})`}</button>}
+    </Card>
   )
 }
 

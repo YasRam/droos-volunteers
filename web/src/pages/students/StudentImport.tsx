@@ -1,9 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowRight, CheckCircle2, Download, Eye, FileSpreadsheet, Upload } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Download, Eye, FileSpreadsheet, Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { Link } from 'react-router'
 import { toast } from 'sonner'
-import { Badge, Button, Card, Field, Input, PageHeader } from '@/components/ui'
+import { Badge, Button, Card, Field, Input } from '@/components/ui'
 import { toastError } from '@/lib/errors'
 import { readStudentWorkbook, type SheetPayload, type SheetReport } from '@/lib/studentSheet'
 import { sdb, useCurrentTerm, useGrades, useMarks } from '@/lib/students'
@@ -80,22 +79,12 @@ export default function StudentImport() {
 
   return (
     <div className="space-y-4">
-      <PageHeader
-        title="رفع شيت الطلاب"
-        subtitle="بيانات الطلاب والحضور من شيت جوجل. تقدر ترفعه تاني بعد ما يتحدّث: اللي موجود مش بيتكرر."
-        actions={
-          <>
-          <Button variant="secondary" disabled={!grades.data || !marks.data} onClick={() => downloadStudentTemplate(grades.data ?? [], (marks.data ?? []).map((m) => m.code)).catch(toastError)}>
-            <Download className="size-4" /> نزّل الشيت الفاضي
-          </Button>
-          <Link to="/students">
-            <Button variant="secondary">
-              <ArrowRight className="size-4" /> الطلاب
-            </Button>
-          </Link>
-          </>
-        }
-      />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted">بيانات الطلاب والحضور من شيت جوجل. تقدر ترفعه تاني بعد ما يتحدّث: اللي موجود مش بيتكرر.</p>
+        <Button variant="secondary" disabled={!grades.data || !marks.data} onClick={() => downloadStudentTemplate(grades.data ?? [], (marks.data ?? []).map((m) => m.code)).catch(toastError)}>
+          <Download className="size-4" /> نزّل الشيت الفاضي
+        </Button>
+      </div>
 
       <Card className="space-y-3">
         <p className="text-sm font-bold">1. الترم</p>
