@@ -39,15 +39,18 @@ export default function StudentImport() {
   const [preview, setPreview] = useState<Result | null>(null)
   const [done, setDone] = useState<Result | null>(null)
   const [reading, setReading] = useState(false)
+  const [promoteOld, setPromoteOld] = useState(false)
+  const [lastFile, setLastFile] = useState<File | null>(null)
 
   const t = term ?? (current.data ? { name: current.data.name, starts_on: current.data.starts_on, ends_on: current.data.ends_on } : { name: 'الترم الأول 2026-2027', starts_on: '2026-09-01', ends_on: '2027-01-31' })
 
-  const read = async (f: File) => {
+  const read = async (f: File, promote = promoteOld) => {
     setReading(true)
     setPreview(null)
     setDone(null)
     try {
-      const r = await readStudentWorkbook(f, t, (marks.data ?? []).map((m) => m.code))
+      setLastFile(f)
+      const r = await readStudentWorkbook(f, t, (marks.data ?? []).map((m) => m.code), { promoteOld: promote })
       setParsed({ name: f.name, ...r })
       run.mutate({ payload: r.payload, apply: false })
     } catch (e) {
@@ -118,6 +121,21 @@ export default function StudentImport() {
             e.target.value = ''
           }}
         />
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 size-4 accent-brand-700"
+            checked={promoteOld}
+            onChange={(e) => {
+              setPromoteOld(e.target.checked)
+              if (lastFile) read(lastFile, e.target.checked)
+            }}
+          />
+          <span>
+            الاستمارات اللي تاريخها قبل الترم ده: انقل الطالب للسنة اللي بعدها وخليه «انتظار»
+            <span className="block text-xs text-muted">من غير العلامة دي، السنة والحالة بيتاخدوا زي ما هما مكتوبين في الشيت.</span>
+          </span>
+        </label>
         <Button onClick={() => file.current?.click()} loading={reading || (run.isPending && !preview)} disabled={marks.isLoading}>
           <Upload className="size-4" /> {parsed ? 'اختار ملف تاني' : 'اختار الملف'}
         </Button>
@@ -141,8 +159,19 @@ export default function StudentImport() {
           <ul className="space-y-1 text-sm">
             <li>في «بيانات الطلاب» ومش في أي شيت حضور: <b>{rep.formOnly}</b> (بيدخلوا القبول بس)</li>
             <li>من شيت الانتظار: <b>{rep.waiting}</b></li>
-            {rep.duplicateForms > 0 && <li>استمارات متكررة لنفس الطالب: <b>{rep.duplicateForms}</b> (اتاخد آخر واحدة)</li>}
-            {rep.badNationalIds > 0 && <li className="text-orange-700">أرقام قومية فيها تاريخ ميلاد غلط: <b>{rep.badNationalIds}</b> (اتسابت فاضية)</li>}
+            {rep.promoted > 0 && <li>استمارات من سنة قبل الترم: <b>{rep.promoted}</b> (اتنقلوا للسنة اللي بعدها، ومستنيين)</li>}
+            {rep.duplicateForms > 0 && (
+              <li>
+                استمارات متكررة لنفس الطالب: <b>{rep.duplicateForms}</b> (اتاخد آخر واحدة)
+                <ul className="ms-5 list-disc text-xs text-muted">{rep.duplicateNames.map((x) => <li key={x}>{x}</li>)}</ul>
+              </li>
+            )}
+            {rep.badNationalIds > 0 && (
+              <li className="text-orange-700">
+                أرقام قومية فيها تاريخ ميلاد غلط: <b>{rep.badNationalIds}</b> (اتسابت فاضية، صلّحها في الشيت أو في ملف الطالب)
+                <ul className="ms-5 list-disc text-xs">{rep.badNationalIdNames.map((x) => <li key={x}>{x}</li>)}</ul>
+              </li>
+            )}
           </ul>
           {rep.unknownMarks.length > 0 && (
             <Warn title="علامات حضور مش في القايمة (اتسابت):">{rep.unknownMarks.join('، ')}</Warn>

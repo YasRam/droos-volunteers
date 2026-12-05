@@ -91,7 +91,7 @@ async function xlsx(headers: string[], row: (string | number)[]) {
 async function upload(page: import('@playwright/test').Page, tab: string, file: Buffer) {
   await page.goto('/admin?tab=data')
   await page.getByRole('button', { name: tab, exact: true }).click()
-  await page.locator('input[type=file][accept=".xlsx"]').last().setInputFiles({ name: 'x.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: file })
+  await page.locator('input[type=file][accept=".xlsx"]').first().setInputFiles({ name: 'x.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: file })
   await page.getByRole('button', { name: /^إضافة 1/ }).click()
   await expect(page.getByText('اتضاف 1').first()).toBeVisible({ timeout: 15_000 })
 }

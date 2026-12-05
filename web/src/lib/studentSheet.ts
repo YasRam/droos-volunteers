@@ -45,6 +45,12 @@ export interface SheetReport {
   guessedDates: { grade: string; subject: string; date: string }[]
   badNationalIds: number
   duplicateForms: number
+  /** who: «name: national ID» with a birth date that can't be */
+  badNationalIdNames: string[]
+  /** the same student twice in «بيانات الطلاب» */
+  duplicateNames: string[]
+  /** old forms (before the term) moved up a grade, waiting */
+  promoted: number
   unknownMarks: string[]
   skipped: string[]                                       // sheets it did not understand
   missingColumns: string[]                                // known columns of «بيانات الطلاب» not in the file
@@ -230,6 +236,7 @@ export async function readStudentWorkbook(
   file: File,
   term: SheetPayload['term'],
   knownMarks: string[],
+  opts: { promoteOld?: boolean } = {},
 ): Promise<{ payload: SheetPayload; report: SheetReport }> {
   const ExcelJS = (await import('exceljs')).default
   const wb = new ExcelJS.Workbook()
@@ -239,6 +246,7 @@ export async function readStudentWorkbook(
   const report: SheetReport = {
     grades: [], rosterOnly: [], fuzzy: [], formOnly: 0, waiting: 0, guessedDates: [], badNationalIds: 0,
     duplicateForms: 0, unknownMarks: [], skipped: [], missingColumns: [], unknownColumns: [],
+    badNationalIdNames: [], duplicateNames: [], promoted: 0,
   }
   const termYear = +term.starts_on.slice(0, 4)
 
@@ -262,8 +270,14 @@ export async function readStudentWorkbook(
   // one row a student: the last answer wins
   const byKey = new Map<string, Record<string, string>>()
   for (const f of form) {
+    const raw = (f['الرقم القومى للطالب'] ?? '').replace(/\D/g, '')
     const k = nationalId(f['الرقم القومى للطالب']) ?? normName(f['اسم الطالب'])
-    if (byKey.has(k)) report.duplicateForms++
+    if (/^[23]\d{13}$/.test(raw) && !nationalId(raw)) report.badNationalIdNames.push(`${f['اسم الطالب']}: ${raw}`)
+    if (byKey.has(k)) {
+      report.duplicateForms++
+      const before = byKey.get(k)!
+      report.duplicateNames.push(`${before['اسم الطالب']} (${before['المرحلة الدراسية'] || '—'}) و${f['اسم الطالب']} (${f['المرحلة الدراسية'] || '—'})${/^[23]\d{13}$/.test(raw) ? ` بنفس الرقم القومي ${raw}` : ' بنفس الاسم'}`)
+    }
     byKey.set(k, f)
   }
   const forms = [...byKey.values()]
@@ -369,12 +383,13 @@ export async function readStudentWorkbook(
     const year = +((f['طابع زمني'] ?? '').match(/(20\d\d)/)?.[1] ?? termYear)
     const g = gradeCode(f['المرحلة الدراسية'] ?? '') ?? ''
     const was = (f['القبول'] ?? '').trim()
-    if (year < termYear)
+    if (opts.promoteOld && year < termYear) {
+      report.promoted++
       add(f['اسم الطالب'], f, {
         grade: NEXT[g] ?? g, status: 'انتظار', is_new: false,
         notes: `من استمارة ${year} (كان في ${g || '—'}): ${was || 'من غير حالة'}`,
       })
-    else add(f['اسم الطالب'], f, { grade: g, status: status(was), is_new: f['حاله الطالب'] === 'مستجد' })
+    } else add(f['اسم الطالب'], f, { grade: g, status: status(was), is_new: f['حاله الطالب'] === 'مستجد' })
     report.formOnly++
   }
 
@@ -435,6 +450,6 @@ export async function readStudentWorkbook(
     report.grades.push({ grade: gs.grade, students: gs.students.length, classes })
   }
   report.unknownMarks = [...unknown]
-  report.badNationalIds = badIds
+  report.badNationalIds = report.badNationalIdNames.length || badIds
   return { payload: { term, students, sessions }, report }
 }
