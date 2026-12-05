@@ -109,6 +109,7 @@ test('import an old camp with who attended', async ({ page }) => {
   await login(page)
   const file = await xlsx(['النوع', 'الاسم', 'من', 'إلى', 'الحاضرين'], ['كامب', 'كامب فايد', '2024-01-26', '2024-01-29', 'سارة محمد علي حسن'])
   await upload(page, 'كامبات', file)
-  await expect(page.getByText('ناقصين')).toHaveCount(0)
+  const warn = page.locator('details', { hasText: 'ناقصين' })
+  if (await warn.count()) throw new Error(await warn.innerText())
   expect(problems, problems.join('\n')).toEqual([])
 })
