@@ -33,6 +33,14 @@ const vols = must(
   ]).select('id, full_name_ar'),
   'volunteers',
 )
+// a real-sized history (prod has 13k participations): pages and the backup must cope with it
+for (let b = 0; b < 15; b++) {
+  const rows = Array.from({ length: 1000 }, (_, k) => {
+    const i = b * 1000 + k
+    return { volunteer_id: vols[1].id, activity_date: iso(new Date(today.getTime() - (1 + (i % 1500)) * 864e5)), event: 'تدريس', subject: 'مادة ' + Math.floor(i / 1500), grade: '3 ب', beneficiaries: 5, status: 'accepted' }
+  })
+  must(await sb.from('participations').insert(rows), 'bulk participations ' + b)
+}
 must(await sb.from('participations').insert({ volunteer_id: vols[0].id, activity_date: iso(today), event: 'تدريس', subject: 'علوم', grade: '3 ب', beneficiaries: 12, status: 'accepted' }), 'participation')
 
 const g = must(await st.from('guardians').insert({ full_name: 'ولي أمر الاختبار', relation: 'الأب', phone: '01000000009' }).select('id').single(), 'guardian')

@@ -14,6 +14,10 @@ export default defineConfig({
     trace: 'retain-on-failure',
     serviceWorkers: 'block',
   },
-  projects: [{ name: 'desktop', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testIgnore: /backup\.spec/ },
+    // replaces the whole database, so it runs alone after the rest
+    { name: 'backup', use: { ...devices['Desktop Chrome'] }, testMatch: /backup\.spec/, dependencies: ['desktop'] },
+  ],
   webServer: { command: 'npx vite preview --port 4173 --strictPort --host 127.0.0.1', url: 'http://127.0.0.1:4173', reuseExistingServer: true, timeout: 60_000 },
 })

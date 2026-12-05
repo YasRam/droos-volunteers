@@ -713,17 +713,39 @@ type BackupFile = { app: string; exported_at: string; exported_by?: string; rows
 
 const stamp = () => new Date().toLocaleString('sv-SE', { timeZone: 'Africa/Cairo' }).slice(0, 16).replace(' ', '_').replace(':', '')
 
-async function downloadBackup(): Promise<number> {
-  const { data, error } = await supabase.rpc('export_backup')
+/** Reads every table a page at a time (one big call is too heavy for the database) and saves one file. */
+async function buildBackup(onProgress?: (text: string) => void): Promise<BackupFile> {
+  const { data: names, error } = await supabase.rpc('backup_table_names')
   if (error) throw error
-  const text = JSON.stringify(data)
-  const gz = await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).blob()
+  const tables: Record<string, unknown[]> = {}
+  const counts: Record<string, number> = {}
+  let rows = 0
+  for (const [i, t] of (names as string[]).entries()) {
+    onProgress?.(`${i + 1} من ${(names as string[]).length}`)
+    const all: unknown[] = []
+    for (let from = 0; ; from += 2000) {
+      const { data, error: e } = await supabase.rpc('export_backup_part', { p_table: t, p_offset: from, p_limit: 2000 })
+      if (e) throw e
+      all.push(...(data as unknown[]))
+      if ((data as unknown[]).length < 2000) break
+    }
+    tables[t] = all
+    counts[t] = all.length
+    rows += all.length
+  }
+  const { data: who } = await supabase.auth.getUser()
+  return { app: 'droos-volunteers', schema: 32, exported_at: new Date().toISOString(), exported_by: who.user?.email, counts, rows, tables } as BackupFile & { schema: number }
+}
+
+async function downloadBackup(onProgress?: (text: string) => void): Promise<number> {
+  const data = await buildBackup(onProgress)
+  const gz = await new Response(new Blob([JSON.stringify(data)]).stream().pipeThrough(new CompressionStream('gzip'))).blob()
   const a = document.createElement('a')
   a.href = URL.createObjectURL(gz)
   a.download = `droos-backup-${stamp()}.json.gz`
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
-  return (data as BackupFile).rows
+  return data.rows
 }
 
 async function readBackup(file: File): Promise<BackupFile> {
@@ -747,6 +769,7 @@ const TABLE_LABEL: Record<string, string> = {
 function SiteBackup() {
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
+  const [step, setStep] = useState('')
   const [pending, setPending] = useState<BackupFile | null>(null)
   const [confirmText, setConfirmText] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
@@ -754,12 +777,13 @@ function SiteBackup() {
   const download = async () => {
     setBusy(true)
     try {
-      const n = await downloadBackup()
+      const n = await downloadBackup(setStep)
       toast.success(`اتنزّلت نسخة فيها ${n.toLocaleString(locale)} صف`)
     } catch (e) {
       toastError(e)
     } finally {
       setBusy(false)
+      setStep('')
     }
   }
   const pick = async (file?: File) => {
@@ -796,7 +820,7 @@ function SiteBackup() {
       </p>
       <div className="flex flex-wrap gap-2">
         <Button onClick={download} loading={busy}>
-          <Download className="size-4" /> تنزيل نسخة احتياطية
+          <Download className="size-4" /> {busy && step ? `بيجهّز الجداول ${step}` : 'تنزيل نسخة احتياطية'}
         </Button>
         <Button variant="secondary" onClick={() => fileRef.current?.click()}>
           <Upload className="size-4" /> استرجاع نسخة
