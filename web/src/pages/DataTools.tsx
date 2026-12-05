@@ -55,7 +55,7 @@ function ExportCard() {
 const KIND_LABEL: Record<ImportKind, string> = { volunteers: 'متطوعين', participations: 'مشاركات', meetings: 'اجتماعات', camps: 'كامبات' }
 const IMPORTERS = { volunteers: importVolunteers, participations: importParticipations, meetings: importMeetings, camps: importCamps }
 const KIND_HINT: Record<ImportKind, string> = {
-  volunteers: 'المتطوع اللي تليفونه أو إيميله أو رقمه القومي متسجل بيتخطّى.',
+  volunteers: 'المتطوع اللي رقمه القومي متسجل (أو اسمه وتليفونه مع بعض) بيتخطّى. نفس التليفون لأكتر من متطوع عادي.',
   participations: 'المشاركة المتسجلة قبل كده بتتخطّى.',
   meetings: 'كل حاضر بيتسجله مشاركة في المتابعة لوحده، والاجتماع المتسجل قبل كده بيتخطّى.',
   camps: 'الكامب بيتعمل لو مش موجود، وحضور كل واحد بيتأكد ويتسجل في ملفه.',

@@ -50,24 +50,34 @@ async function fetchColumn(table: string, column: string) {
 
 export async function importVolunteers(rows: ParsedRow[], onProgress: (done: number) => void): Promise<ImportResult> {
   const result: ImportResult = { inserted: 0, skipped: [], failed: [] }
-  const [phones, emails, nids] = await Promise.all([fetchColumn('volunteers', 'phone'), fetchColumn('volunteers', 'email'), fetchColumn('volunteer_private', 'national_id')])
-  const seen = { phone: new Set(phones), email: new Set(emails), nid: new Set(nids) }
+  // the same person = the same national ID (or, without one, the same name and phone).
+  // A shared phone alone isn't: brothers and sisters often register with one number.
+  const people: { phone: string; name: string }[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('volunteers').select('phone, full_name_ar').range(from, from + 999)
+    if (error) throw error
+    for (const r of data) people.push({ phone: String(r.phone), name: normName(r.full_name_ar) })
+    if (data.length < 1000) break
+  }
+  const [emails, nids] = await Promise.all([fetchColumn('volunteers', 'email'), fetchColumn('volunteer_private', 'national_id')])
+  const seen = { namePhone: new Set(people.map((p) => `${p.name}|${p.phone}`)), email: new Set(emails), nid: new Set(nids) }
 
   const todo: ParsedRow[] = []
   for (const r of rows) {
     const v = r.values
-    const dup = v.phone && seen.phone.has(String(v.phone))
-      ? 'التليفون متسجل قبل كده'
-      : v.email && seen.email.has(String(v.email))
-        ? 'الإيميل متسجل قبل كده'
-        : v.national_id && seen.nid.has(String(v.national_id))
-          ? 'الرقم القومي متسجل قبل كده'
+    const namePhone = `${normName(String(v.full_name_ar ?? ''))}|${v.phone}`
+    const dup = v.national_id && seen.nid.has(String(v.national_id))
+      ? 'الرقم القومي متسجل قبل كده'
+      : !v.national_id && seen.namePhone.has(namePhone)
+        ? 'نفس الاسم ونفس التليفون متسجلين قبل كده'
+        : v.email && seen.email.has(String(v.email))
+          ? 'الإيميل متسجل لمتطوع تاني (الإيميل لازم يبقى لواحد بس عشان الدخول)'
           : null
     if (dup) {
       result.skipped.push({ line: r.line, reason: dup })
       continue
     }
-    if (v.phone) seen.phone.add(String(v.phone))
+    seen.namePhone.add(namePhone)
     if (v.email) seen.email.add(String(v.email))
     if (v.national_id) seen.nid.add(String(v.national_id))
     todo.push(r)

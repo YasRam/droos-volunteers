@@ -44,3 +44,16 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'ok: only who can upload data';
 end $$;
 reset role;
+
+-- an out volunteer: an old activity or his interview record don't bring him back
+insert into volunteers (code, full_name_ar, phone, email, main_committee, status, registered_at) values
+  ('H2', 'خارج قديم', '01000000952', 'h2@test.com', 'تدريس', 'خارج المتابعة', now());
+select set_config('request.jwt.claims', '{"email":"h-admin@test.com","role":"authenticated"}', false);
+set role authenticated;
+update volunteer_hr set acceptance = 'معتذر نهائى', interview_date = '2023-08-01', interviewer = 'حد' where volunteer_id = (select id from volunteers where code = 'H2');
+select t.ok((select status from volunteers where code = 'H2') = 'خارج المتابعة', 'interview record keeps him out');
+insert into participations (volunteer_id, activity_date, event, status) select id, '2024-03-01', 'تنظيم', 'accepted' from volunteers where code = 'H2';
+select t.ok((select status from volunteers where code = 'H2') = 'خارج المتابعة', 'old activity keeps him out');
+insert into participations (volunteer_id, activity_date, event, status) select id, app.today(), 'تنظيم', 'accepted' from volunteers where code = 'H2';
+select t.ok((select status from volunteers where code = 'H2') = 'تحت المتابعة', 'a recent activity brings him back');
+reset role;
