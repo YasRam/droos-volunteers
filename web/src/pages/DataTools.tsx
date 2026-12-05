@@ -1,21 +1,23 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Check, Download, FileSpreadsheet, Upload } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Button, Card, Tabs } from '@/components/ui'
+import { Button, Card, Spinner, Tabs } from '@/components/ui'
 import { usePermissions } from '@/lib/auth'
 import { cairoToday } from '@/lib/data'
 import { downloadProblems, downloadTemplate, exportAll, importColumns, readImport, type ImportKind, type ImportRead, type ParsedRow } from '@/lib/excel'
 import { toastError } from '@/lib/errors'
-import { importCamps, importMeetings, importParticipations, importVolunteers, type ImportResult } from '@/lib/importer'
+import { checkImport, importCamps, importMeetings, importParticipations, importVolunteers, type ImportResult } from '@/lib/importer'
+
+const StudentImport = lazy(() => import('@/pages/students/StudentImport'))
 
 /** Excel export / import, shown in the settings «البيانات والنسخ الاحتياطية» tab. */
 export function DataSection() {
   const { can } = usePermissions()
   return (
     <div className="space-y-4">
-      <ExportCard />
-      {can('data.import') && <ImportCard />}
+      {can('data.export') && <ExportCard />}
+      {(can('data.import') || (can('students.edit') && can('students.view_sensitive'))) && <ImportCard />}
     </div>
   )
 }
@@ -61,10 +63,34 @@ const KIND_HINT: Record<ImportKind, string> = {
   camps: 'الكامب بيتعمل لو مش موجود، وحضور كل واحد بيتأكد ويتسجل في ملفه.',
 }
 
+type Tab = ImportKind | 'students'
+
+/** How a row is named in the lists of problems. */
+function rowName(kind: ImportKind, v: Record<string, unknown>) {
+  if (kind === 'meetings') return `${v.event ?? ''} ${v.committee ?? ''} ${v.meeting_date ?? ''}`.trim()
+  if (kind === 'camps') return `${v.kind ?? ''} ${v.camp_date ?? ''}`.trim()
+  if (kind === 'participations') return `${v.volunteer_name ?? v.volunteer_code ?? ''} · ${v.activity_date ?? ''} · ${v.event ?? ''}`
+  return String(v.full_name_ar ?? '')
+}
+
 function ImportCard() {
   const qc = useQueryClient()
+  const { can } = usePermissions()
   const input = useRef<HTMLInputElement>(null)
-  const [kind, setKind] = useState<ImportKind>('volunteers')
+  const tabs = [
+    ...(can('data.import')
+      ? ([
+          { value: 'volunteers', label: 'متطوعين جداد' },
+          { value: 'participations', label: 'مشاركات' },
+          { value: 'meetings', label: 'اجتماعات وأيام عائلية' },
+          { value: 'camps', label: 'كامبات' },
+        ] as const)
+      : []),
+    ...(can('students.edit') && can('students.view_sensitive') ? ([{ value: 'students', label: 'طلاب' }] as const) : []),
+  ]
+  const [tab, setTab] = useState<Tab>(tabs[0]?.value ?? 'volunteers')
+  const kind: ImportKind = tab === 'students' ? 'volunteers' : tab
+  const [checking, setChecking] = useState(false)
   const [fileName, setFileName] = useState('')
   const [rows, setRows] = useState<ParsedRow[] | null>(null)
   const [progress, setProgress] = useState<number | null>(null)
@@ -90,24 +116,43 @@ function ImportCard() {
       return
     }
     setFileName(file.name)
+    setChecking(true)
     try {
       const r = await readImport(file, kind)
-      setRows(r.rows)
+      // the whole file against itself and against the site, before anything is added
+      setRows(await checkImport(kind, r.rows))
       setHeads({ missing: r.missing, unknown: r.unknown })
     } catch (e) {
       setRows(null)
       setHeads(null)
       toast.error(e instanceof Error ? e.message : 'الملف ده مش Excel مفهوم')
+    } finally {
+      setChecking(false)
+      if (input.current) input.current.value = ''
     }
   }
 
-  const valid = rows?.filter((r) => !r.errors.length) ?? []
+  const valid = rows?.filter((r) => !r.errors.length && !r.skip) ?? []
   const invalid = rows?.filter((r) => r.errors.length) ?? []
+  const skipped = rows?.filter((r) => !r.errors.length && r.skip) ?? []
+  const warned = valid.filter((r) => r.warnings?.length)
+  const report = () =>
+    downloadProblems(
+      kind,
+      (rows ?? [])
+        .filter((r) => r.errors.length || r.skip || r.warnings?.length)
+        .map((r) => ({
+          line: r.line,
+          values: r.values,
+          reason: [r.errors.length ? 'مش هيتضاف: ' + r.errors.join('، ') : '', r.skip ? 'هيتخطّى: ' + r.skip : '', r.warnings?.length ? 'تنبيه: ' + r.warnings.join('، ') : ''].filter(Boolean).join(' | '),
+        })),
+    ).catch(toastError)
 
   const run = async () => {
     setProgress(0)
     try {
       const r = await IMPORTERS[kind](valid, setProgress)
+      r.skipped.unshift(...skipped.map((x) => ({ line: x.line, reason: x.skip! })))
       setResult(r)
       setSent(rows ?? [])
       setRows(null)
@@ -124,21 +169,22 @@ function ImportCard() {
     <Card>
       <p className="mb-3 font-bold">إضافة من Excel</p>
       <Tabs
-        value={kind}
+        value={tab}
         onChange={(k) => {
-          setKind(k)
+          setTab(k)
           reset()
         }}
-        tabs={[
-          { value: 'volunteers', label: 'متطوعين جداد' },
-          { value: 'participations', label: 'مشاركات' },
-          { value: 'meetings', label: 'اجتماعات وأيام عائلية' },
-          { value: 'camps', label: 'كامبات' },
-        ]}
+        tabs={[...tabs]}
       />
+      {tab === 'students' ? (
+        <Suspense fallback={<Spinner />}>
+          <StudentImport />
+        </Suspense>
+      ) : (
+      <>
       <ol className="mb-4 list-decimal space-y-1 ps-5 text-sm text-muted">
         <li>نزّل النموذج واملاه (فيه شيت تعليمات).</li>
-        <li>ارفعه هنا، وهتشوف الصفوف السليمة والغلط قبل أي إضافة.</li>
+        <li>ارفعه هنا. الشيت بيتراجع كله الأول (على نفسه وعلى اللي في الموقع)، وهتشوف الغلط والمكرر والتنبيهات بأرقام الصفوف قبل أي إضافة.</li>
         <li>
           اضغط «إضافة». {KIND_HINT[kind]}
         </li>
@@ -147,7 +193,7 @@ function ImportCard() {
         <Button variant="secondary" onClick={() => downloadTemplate(kind).catch(toastError)}>
           <Download className="size-4" /> نموذج {KIND_LABEL[kind]}
         </Button>
-        <Button variant="secondary" onClick={() => input.current?.click()}>
+        <Button variant="secondary" loading={checking} onClick={() => input.current?.click()}>
           <Upload className="size-4" /> {fileName ? 'ملف تاني' : 'ارفع الملف'}
         </Button>
         <input ref={input} type="file" accept=".xlsx" className="hidden" onChange={(e) => pickFile(e.target.files?.[0])} />
@@ -161,30 +207,35 @@ function ImportCard() {
         </div>
       )}
       {rows && (
-        <div className="mt-4 rounded-xl border border-line p-3">
+        <div className="mt-4 space-y-3 rounded-xl border border-line p-3">
           <p className="text-sm">
-            <span className="font-semibold">{fileName}</span>: {rows.length} صف · <span className="font-bold text-emerald-700">{valid.length} سليم</span>
+            <span className="font-semibold">{fileName}</span>: {rows.length} صف · <span className="font-bold text-emerald-700">{valid.length} هيتضاف</span>
             {invalid.length > 0 && <span className="font-bold text-red-600"> · {invalid.length} فيه غلط</span>}
+            {skipped.length > 0 && <span className="text-muted"> · {skipped.length} هيتخطّى</span>}
+            {warned.length > 0 && <span className="font-bold text-amber-700"> · {warned.length} فيه تنبيه</span>}
           </p>
           {invalid.length > 0 && (
-            <ul className="mt-2 max-h-48 space-y-0.5 overflow-y-auto text-xs text-red-700">
-              {invalid.slice(0, 100).map((r) => (
-                <li key={r.line}>
-                  صف {r.line}: {r.errors.join('، ')}
-                </li>
-              ))}
-            </ul>
+            <Problems tone="red" title={`فيه غلط ومش هيتضافوا لحد ما يتصلحوا (${invalid.length})`} rows={invalid.map((r) => ({ line: r.line, name: rowName(kind, r.values), text: r.errors.join('، ') }))} open />
+          )}
+          {warned.length > 0 && (
+            <Problems tone="amber" title={`هيتضافوا، بس راجعهم (${warned.length})`} rows={warned.map((r) => ({ line: r.line, name: rowName(kind, r.values), text: r.warnings!.join('، ') }))} open />
+          )}
+          {skipped.length > 0 && (
+            <Problems tone="muted" title={`هيتخطّوا لأنهم موجودين (${skipped.length})`} rows={skipped.map((r) => ({ line: r.line, name: rowName(kind, r.values), text: r.skip! }))} />
+          )}
+          {(invalid.length > 0 || skipped.length > 0 || warned.length > 0) && (
+            <Button size="sm" variant="secondary" onClick={report}>
+              <Download className="size-4" /> نزّل المشاكل في ملف (بنفس أعمدة النموذج + المشكلة)
+            </Button>
           )}
           {valid.length > 0 && (
-            <>
-              <p className="mt-2 text-xs text-muted">
-                أول صفوف: {valid.slice(0, 3).map((r) => String(r.values.full_name_ar ?? (kind === 'meetings' ? `${r.values.meeting_date} · ${r.values.committee}` : kind === 'camps' ? `${r.values.kind} · ${r.values.camp_date}` : null) ?? `${r.values.volunteer_code ?? r.values.volunteer_name} · ${r.values.activity_date} · ${r.values.event}`)).join(' — ')}
-              </p>
+            <div>
+              <p className="text-xs text-muted">أول صفوف: {valid.slice(0, 3).map((r) => rowName(kind, r.values)).join(' — ')}</p>
               <Button className="mt-3" onClick={run} loading={progress !== null}>
                 {progress !== null ? `بيضيف ${progress} من ${valid.length}` : `إضافة ${valid.length} ${KIND_LABEL[kind]}`}
               </Button>
-              {invalid.length > 0 && <p className="mt-1 text-xs text-muted">الصفوف السليمة بس هي اللي هتتضاف. الغلط تقدر تنزّله في ملف لوحده بعد الإضافة، تصلّحه وترفعه تاني.</p>}
-            </>
+              {invalid.length > 0 && <p className="mt-1 text-xs text-muted">اللي فيه غلط مش هيتضاف. صلّحه في الشيت وارفعه تاني: اللي اتضاف هيتخطّى لوحده.</p>}
+            </div>
           )}
         </div>
       )}
@@ -249,6 +300,25 @@ function ImportCard() {
           )}
         </div>
       )}
+      </>
+      )}
     </Card>
+  )
+}
+
+function Problems({ tone, title, rows, open }: { tone: 'red' | 'amber' | 'muted'; title: string; rows: { line: number; name: string; text: string }[]; open?: boolean }) {
+  const color = { red: 'text-red-700', amber: 'text-amber-800', muted: 'text-muted' }[tone]
+  return (
+    <details open={open} className={`rounded-lg bg-surface px-3 py-2 text-sm ${color}`}>
+      <summary className="cursor-pointer font-semibold">{title}</summary>
+      <ul className="mt-1 max-h-60 space-y-0.5 overflow-y-auto text-xs">
+        {rows.slice(0, 300).map((r) => (
+          <li key={r.line}>
+            صف {r.line}{r.name ? ` (${r.name})` : ''}: {r.text}
+          </li>
+        ))}
+        {rows.length > 300 && <li>... و{rows.length - 300} كمان في ملف المشاكل</li>}
+      </ul>
+    </details>
   )
 }

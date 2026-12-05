@@ -2,7 +2,7 @@ import OrgInfoEditor from '@/components/OrgInfoEditor'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { ArrowDown, ArrowUp, Check, CircleAlert, CircleCheck, Download, Eye, Upload, EyeOff, HardDrive, Link2, Lock, MessageCircle, Pencil, Plus, Trash2, X } from 'lucide-react'
-import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Spinner, Tabs } from '@/components/ui'
 import { fmtDateTime } from '@/lib/data'
@@ -16,7 +16,6 @@ import { locale } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
 import type { Lookup } from '@/lib/types'
 
-const StudentImport = lazy(() => import('@/pages/students/StudentImport'))
 type Tab = 'lists' | 'groups' | 'stages' | 'data' | 'rules' | 'org'
 
 export default function Admin() {
@@ -54,16 +53,10 @@ export default function Admin() {
       )}
       {tab === 'data' && (
         <div className="space-y-6">
-          {p.can('data.export') && (
+          {(p.can('data.export') || p.can('data.import') || (p.can('students.edit') && p.can('students.view_sensitive'))) && (
             <section>
               <h2 className="mb-2 font-bold">Excel</h2>
               <DataSection />
-            </section>
-          )}
-          {p.can('students.edit') && p.can('students.view_sensitive') && (
-            <section>
-              <h2 className="mb-2 font-bold">رفع شيت الطلاب</h2>
-              <Suspense fallback={<Spinner />}><StudentImport /></Suspense>
             </section>
           )}
           {p.can('backup.manage') && (

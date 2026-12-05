@@ -115,6 +115,27 @@ test('import an old camp with who attended', async ({ page }) => {
   expect(problems, problems.join('\n')).toEqual([])
 })
 
+test('a volunteers sheet is checked before anything is added', async ({ page }) => {
+  const problems = watch(page)
+  await login(page)
+  const { default: ExcelJS } = await import('exceljs')
+  const wb = new ExcelJS.Workbook()
+  const ws = wb.addWorksheet('البيانات')
+  ws.addRow(['الاسم بالعربي', 'التليفون', 'الرقم القومي'])
+  ws.addRow(['كريم سامي فؤاد عطية', '01055556666', '29901010200111'])
+  ws.addRow(['كريم سامي فؤاد', '01055556666', '29901010200111'])
+  ws.addRow(['هالة سامي فؤاد', '01055557777', '30161015280031'])
+  await page.goto('/admin?tab=data')
+  await page.getByRole('button', { name: 'متطوعين جداد', exact: true }).click()
+  await page.locator('input[type=file][accept=".xlsx"]').first().setInputFiles({ name: 'x.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(await wb.xlsx.writeBuffer()) })
+  await expect(page.getByText('نفس الرقم القومي في صف 2')).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByText(/شهر الميلاد 61/)).toBeVisible()
+  await expect(page.getByRole('button', { name: /^إضافة 1 / })).toBeVisible()
+  await page.getByRole('button', { name: 'طلاب', exact: true }).click()
+  await expect(page.getByText('نزّل الشيت الفاضي')).toBeVisible()
+  expect(problems, problems.join('\n')).toEqual([])
+})
+
 test('add a type under an event', async ({ page }) => {
   const problems = watch(page)
   await login(page)

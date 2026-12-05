@@ -274,7 +274,27 @@ function parseBool(v: unknown): boolean | null {
 export interface ParsedRow {
   line: number
   values: Row
+  /** won't be added until fixed */
   errors: string[]
+  /** will be added, but worth a look first */
+  warnings?: string[]
+  /** won't be added: already there (in the site or earlier in the same file) */
+  skip?: string
+}
+
+/** What's wrong with an Egyptian national ID (14 digits, century + birth date + governorate), or null. */
+export function nidProblem(nid: string): string | null {
+  if (!/^[23]\d{13}$/.test(nid)) return 'الرقم القومي لازم 14 رقم ويبدأ بـ 2 أو 3'
+  const y = (nid[0] === '2' ? 1900 : 2000) + +nid.slice(1, 3)
+  const mo = +nid.slice(3, 5)
+  const d = +nid.slice(5, 7)
+  if (mo < 1 || mo > 12) return `الرقم القومي فيه شهر الميلاد ${nid.slice(3, 5)} (لازم من 01 لـ 12)`
+  const dt = new Date(Date.UTC(y, mo - 1, d))
+  if (dt.getUTCDate() !== d) return `الرقم القومي فيه يوم الميلاد ${nid.slice(5, 7)} مش موجود في الشهر ده`
+  if (dt.getTime() > Date.now()) return 'الرقم القومي فيه تاريخ ميلاد لسه مجاش'
+  const gov = +nid.slice(7, 9)
+  if (!((gov >= 1 && gov <= 35) || gov === 88)) return `الرقم القومي فيه كود محافظة ${nid.slice(7, 9)} مش موجود`
+  return null
 }
 
 /** Reads the first sheet (or the one named «البيانات») and maps its headers to our columns. */
@@ -335,9 +355,13 @@ export async function readImport(file: File, kind: ImportKind): Promise<ImportRe
       if (values.whatsapp && !/^01\d{9}$/.test(String(values.whatsapp))) errors.push('الواتساب لازم 11 رقم يبدأ بـ 01')
       if (values.national_id) {
         values.national_id = toLatin(String(values.national_id)).replace(/\D/g, '')
-        if (!/^[23]\d{13}$/.test(String(values.national_id))) errors.push('الرقم القومي لازم 14 رقم')
+        const bad = nidProblem(String(values.national_id))
+        if (bad) errors.push(bad)
       }
-      if (values.email) values.email = String(values.email).toLowerCase()
+      if (values.email) {
+        values.email = String(values.email).toLowerCase().replace(/\s/g, '')
+        if (!/^[^@]+@[^@]+\.[a-z]{2,}$/.test(String(values.email))) errors.push('الإيميل مكتوب غلط')
+      }
       if (values.status && !STATUSES.includes(values.status as never)) errors.push('الحالة مش من القايمة')
       if (values.acceptance && !ACCEPTANCE.includes(values.acceptance as never)) errors.push('درجة القبول مش من القايمة')
     } else if (kind === 'meetings') {
