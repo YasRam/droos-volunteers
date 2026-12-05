@@ -1,3 +1,4 @@
+import { useList } from '@/lib/data'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -131,6 +132,7 @@ export default function StudentForm() {
   const { id } = useParams()
   const isNew = !id
   const a = useStudentAccess()
+  const relations = useList('صلة ولي الأمر', RELATIONS, null)
   const qc = useQueryClient()
   const navigate = useNavigate()
   const term = useCurrentTerm()
@@ -453,7 +455,7 @@ export default function StudentForm() {
                   <Input value={f.g_name} onChange={(e) => set('g_name', e.target.value)} />
                 </Field>
                 <Field label="صلة القرابة">
-                  <Select value={f.g_relation} onChange={(e) => set('g_relation', e.target.value)} options={RELATIONS.filter((r) => r !== 'أب' && r !== 'أم')} />
+                  <Select value={f.g_relation} onChange={(e) => set('g_relation', e.target.value)} options={relations.filter((r) => r !== 'أب' && r !== 'أم')} />
                 </Field>
                 <Field label="الرقم القومي">
                   <Input dir="ltr" inputMode="numeric" maxLength={14} value={f.g_national_id} onChange={(e) => set('g_national_id', e.target.value.replace(/\D/g, ''))} />

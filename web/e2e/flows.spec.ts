@@ -114,3 +114,15 @@ test('import an old camp with who attended', async ({ page }) => {
   if (await warn.count()) throw new Error(await warn.innerText())
   expect(problems, problems.join('\n')).toEqual([])
 })
+
+test('add a type under an event', async ({ page }) => {
+  const problems = watch(page)
+  await login(page)
+  await page.goto('/admin')
+  await page.getByRole('button', { name: /^الحدث/ }).first().click()
+  await page.getByRole('button', { name: /^الأنواع/ }).first().click()
+  await page.getByPlaceholder(/^نوع جديد تحت/).fill('نوع تجربة ' + Date.now())
+  await page.getByPlaceholder(/^نوع جديد تحت/).press('Enter')
+  await expect(page.locator('[data-sonner-toast]').getByText('اتضاف')).toBeVisible({ timeout: 10_000 })
+  expect(problems, problems.join('\n')).toEqual([])
+})

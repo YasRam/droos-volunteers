@@ -62,6 +62,14 @@ export function useLookups() {
   })
 }
 
+/** A list from «القوائم», falling back to the built-in values until it has some. */
+export function useList(name: string, fallback: readonly string[], keep?: string | null) {
+  const q = useLookups()
+  const list = q.data?.list(name)
+  const out = list?.length ? list : [...fallback]
+  return keep && !out.includes(keep) ? [...out, keep] : out
+}
+
 export function useSetting(key: string) {
   return useQuery({
     queryKey: ['setting', key],

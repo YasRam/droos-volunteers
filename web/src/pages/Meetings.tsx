@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { VolunteerChips, VolunteerSelect } from '@/components/VolunteerPick'
 import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Tabs, Textarea } from '@/components/ui'
 import { useAuth, usePermissions } from '@/lib/auth'
-import { cairoToday, fmtDate, useLookups, useVolunteers } from '@/lib/data'
+import { cairoToday, fmtDate, useList, useLookups, useVolunteers } from '@/lib/data'
 import { toastError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import { useJobs } from '@/lib/jobs'
@@ -199,6 +199,7 @@ export function MeetingForm({ meeting, onClose }: { meeting: (Meeting & { attend
   const { me } = useAuth()
   const p = usePermissions()
   const lookups = useLookups()
+  const places = useList('مكان الاجتماع', TYPES, meeting?.meeting_type)
   const vols = useVolunteers()
   const committees = p.can('meetings.manage') ? [...new Set(['فريق العمل', ...(lookups.data?.list('اللجنة') ?? [])])] : (me?.committees ?? [])
   const [f, setF] = useState({
@@ -285,7 +286,7 @@ export function MeetingForm({ meeting, onClose }: { meeting: (Meeting & { attend
             <Select value={f.committee} onChange={set('committee')} placeholder="اختار..." options={committees} />
           </Field>
           <Field label={isFamily ? 'المكان' : 'نوع الاجتماع'}>
-            <Select value={f.meeting_type} onChange={set('meeting_type')} options={TYPES} />
+            <Select value={f.meeting_type} onChange={set('meeting_type')} options={places} />
           </Field>
         </div>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

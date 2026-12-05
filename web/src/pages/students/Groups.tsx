@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner } from '@/components/ui'
 import { toastError } from '@/lib/errors'
+import { useList } from '@/lib/data'
 import { GROUP_KINDS, sdb, useCurrentTerm, useGrades, useGroups, useStudents, type Group } from '@/lib/students'
 
 interface WaGroup { id: string; name: string; link: string; target: string; grade: string | null; group_id: string | null }
@@ -155,6 +156,7 @@ export default function Groups() {
 function NewGroup({ termId, grade, onClose }: { termId: string; grade: string | null; onClose: () => void }) {
   const qc = useQueryClient()
   const [name, setName] = useState(grade ? `${grade} - مجموعة ` : '')
+  const kinds = useList('نوع المجموعة', GROUP_KINDS)
   const [kind, setKind] = useState(GROUP_KINDS[0])
   const [notes, setNotes] = useState('')
   const save = useMutation({
@@ -174,7 +176,7 @@ function NewGroup({ termId, grade, onClose }: { termId: string; grade: string | 
     <Modal open onClose={onClose} title={grade ? `مجموعة من ${grade}` : 'مجموعة عامة جديدة'}>
       <div className="space-y-3">
         <Field label="الاسم" hint="زي «تأسيس عربي» أو «ورشة رسم 4–6 ب»"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <Field label="النوع"><Select value={kind} onChange={(e) => setKind(e.target.value)} options={GROUP_KINDS} /></Field>
+        <Field label="النوع"><Select value={kind} onChange={(e) => setKind(e.target.value)} options={kinds} /></Field>
         <Field label="ملاحظات"><Input value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
         <Button onClick={() => save.mutate()} loading={save.isPending}>حفظ</Button>
       </div>

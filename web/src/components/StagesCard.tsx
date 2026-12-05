@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Badge, Button, Card, Field, Input, Modal, Select, Spinner } from '@/components/ui'
 import { usePermissions } from '@/lib/auth'
-import { cairoToday, fmtDate, fmtShort } from '@/lib/data'
+import { cairoToday, fmtDate, fmtShort, useList } from '@/lib/data'
 import { toastError } from '@/lib/errors'
 import { RulesModal } from '@/components/Rules'
 import { supabase } from '@/lib/supabase'
@@ -166,6 +166,7 @@ function useMyTshirt(enabled = true) {
 }
 
 function TshirtModal({ volunteerId, onClose, onDone }: { volunteerId: string; onClose: () => void; onDone: () => void }) {
+  const sizes = useList('مقاس التيشيرت', SIZES)
   const [size, setSize] = useState('')
   const [notes, setNotes] = useState('')
   const send = useMutation({
@@ -184,7 +185,7 @@ function TshirtModal({ volunteerId, onClose, onDone }: { volunteerId: string; on
     <Modal open onClose={onClose} title="طلب تيشيرت">
       <div className="space-y-4">
         <Field label="المقاس">
-          <Select value={size} onChange={(e) => setSize(e.target.value)} placeholder="اختار..." options={SIZES} />
+          <Select value={size} onChange={(e) => setSize(e.target.value)} placeholder="اختار..." options={sizes} />
         </Field>
         <Field label="ملاحظات (اختياري)">
           <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="مثلاً: هدفع يوم السبت" />
