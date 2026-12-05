@@ -1,12 +1,13 @@
 /**
- * نسخ احتياطي يومي لبيانات «نشاط دروس التقوية» على جوجل درايف.
+ * نسخ احتياطي أسبوعي لبيانات «نشاط دروس التقوية» على جوجل درايف.
  *
  * أول مرة: شغّل الدالة setup واقبل الصلاحيات. هتطبع «كود الربط»،
  * حطه في الموقع: الإعدادات ← النسخ الاحتياطي.
- * بعد كده النسخة بتتعمل لوحدها كل يوم الساعة 3 الفجر.
+ * بعد كده النسخة بتتعمل لوحدها كل جمعة الساعة 3 الفجر.
+ * لو كان متركب قبل كده على «كل يوم»: شغّل setup تاني مرة واحدة عشان يتغير لكل أسبوع.
  *
  * - السر (token) بيفضل هنا في خصائص السكريبت بس؛ الموقع بيعرف بصمته (SHA-256) مش هو.
- * - بيحتفظ بآخر 30 نسخة يومية + أول نسخة في كل شهر.
+ * - بيحتفظ بآخر 3 نسخ (3 أسابيع): النسخة الرابعة بتمسح أقدم واحدة.
  * - صور البطايق بتتنسخ في فولدر «صور البطايق» جوه نفس الفولدر (الجديد بس كل يوم).
  * - لو النسخة فشلت، جوجل بيبعتلك إيميل.
  */
@@ -16,7 +17,7 @@ const FUNCTION_URL = 'https://vxeseshwjcnenddhiuby.supabase.co/functions/v1/back
 const ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ4ZXNlc2h3amNuZW5kZGhpdWJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0MjY0NDQsImV4cCI6MjExMTAwMjQ0NH0.KJie-4aegTr71IJjlYPhTw90x_DcAq_rtYzqusY7LJ8';
 const FOLDER_NAME = 'نسخ احتياطية - دروس التقوية';
 const IMAGES_FOLDER = 'صور البطايق';
-const KEEP_DAILY = 30;
+const KEEP = 3;
 const HOUR = 3;
 
 const props = PropertiesService.getScriptProperties();
@@ -30,7 +31,7 @@ function setup() {
   }
   folder_();
   ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'backup').forEach((t) => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('backup').timeBased().everyDays(1).atHour(HOUR).create();
+  ScriptApp.newTrigger('backup').timeBased().onWeekDay(ScriptApp.WeekDay.FRIDAY).atHour(HOUR).create();
   ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === 'syncSheets').forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('syncSheets').timeBased().everyHours(1).create();
   setupMail();
@@ -45,7 +46,7 @@ function resetToken() {
   return setup();
 }
 
-/** The daily job. Can also be run by hand. */
+/** The weekly job. Can also be run by hand. */
 function backup() {
   const token = props.getProperty('TOKEN');
   if (!token) throw new Error('شغّل setup الأول');
@@ -133,7 +134,7 @@ function copyImages_(token, volunteers) {
   return count;
 }
 
-/** Keep the newest KEEP_DAILY files, plus the first file of every month. */
+/** Keep the newest KEEP files (3 weeks): a new one sends the oldest to the trash. */
 function prune_() {
   const files = [];
   const it = folder_().searchFiles('trashed = false');
@@ -142,14 +143,7 @@ function prune_() {
     if (/^droos-backup-\d{4}-\d{2}-\d{2}/.test(f.getName())) files.push(f);
   }
   files.sort((a, b) => (a.getName() < b.getName() ? 1 : -1)); // newest first
-  const firstOfMonth = {};
-  files.slice().reverse().forEach((f) => {
-    const month = f.getName().slice(13, 20);
-    if (!firstOfMonth[month]) firstOfMonth[month] = f.getId();
-  });
-  files.slice(KEEP_DAILY).forEach((f) => {
-    if (firstOfMonth[f.getName().slice(13, 20)] !== f.getId()) f.setTrashed(true);
-  });
+  files.slice(KEEP).forEach((f) => f.setTrashed(true));
 }
 
 function report_(token, name, report) {

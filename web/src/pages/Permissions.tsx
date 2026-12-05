@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { Check, KeyRound, LayoutGrid, Lock, Mail, Pause, Pencil, Play, Plus, Search, ShieldCheck, Table2, Trash2, UserRound, Users } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { VolunteerName } from '@/components/VolunteerLink'
 import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Spinner, Tabs, Textarea } from '@/components/ui'
@@ -73,6 +73,11 @@ const normEmail = (e: string) => e.trim().toLowerCase()
 /** Search box that picks a volunteer (by name, code or phone). */
 function VolunteerPicker({ onPick, exclude = [] }: { onPick: (v: VolunteerWithStats) => void; exclude?: string[] }) {
   const vols = useVolunteers()
+  const qc = useQueryClient()
+  // fresh list when the picker opens: an email or a new volunteer from a minute ago must show
+  useEffect(() => {
+    qc.invalidateQueries({ queryKey: ['volunteers'] })
+  }, [qc])
   const [q, setQ] = useState('')
   const matches = useMemo(() => {
     const s = q.trim()
@@ -220,7 +225,9 @@ function PersonEditor({ person, roles, onClose }: { person: Person | null; roles
 
   const save = useMutation({
     mutationFn: async () => {
-      const targetEmail = mode === 'volunteer' ? normEmail(vol?.email ?? '') : normEmail(email)
+      // the volunteer's email as it is now (one added a minute ago isn't in the list in memory)
+      const freshEmail = mode === 'volunteer' && vol ? ((await supabase.from('volunteers').select('email').eq('id', vol.id).single()).data?.email as string | null) : null
+      const targetEmail = mode === 'volunteer' ? normEmail(freshEmail ?? vol?.email ?? '') : normEmail(email)
       const targetName = mode === 'volunteer' ? (vol?.full_name_ar ?? '') : name.trim()
       if (mode === 'volunteer' && !vol) throw { message: 'اختار المتطوع' }
       if (!targetEmail.includes('@')) throw { message: mode === 'volunteer' ? 'المتطوع ده مالوش إيميل. ضيف إيميله في ملفه الأول.' : 'اكتب الإيميل' }
@@ -273,7 +280,7 @@ function PersonEditor({ person, roles, onClose }: { person: Person | null; roles
             <div className="flex items-center justify-between rounded-xl bg-brand-50 px-3 py-2">
               <div className="min-w-0">
                 <p className="truncate font-semibold text-brand-800">{vol.full_name_ar}</p>
-                <p className="ltr truncate text-start text-xs text-muted">{vol.email ?? 'مفيش إيميل — ضيفه في ملف المتطوع'}</p>
+                <p className="ltr truncate text-start text-xs text-muted">{vol.email ?? 'الإيميل هيتقري من ملفه وقت الحفظ'}</p>
               </div>
               {!person && (
                 <Button variant="ghost" size="sm" onClick={() => setVol(undefined)}>
@@ -631,9 +638,13 @@ function Leaders() {
   const add = useMutation({
     mutationFn: async () => {
       if (!vol) throw { message: 'اختار المتطوع' }
-      if (!vol.email) throw { message: 'المتطوع ده مالوش إيميل. ضيف إيميله في ملفه الأول.' }
       if (!committees.length) throw { message: 'اختار لجنة واحدة على الأقل' }
-      const rows = committees.map((committee) => ({ email: normEmail(vol.email!), full_name: vol.full_name_ar, committee, volunteer_id: vol.id, role }))
+      // read the email now: the list in memory doesn't have one added a minute ago
+      const { data: fresh, error: e } = await supabase.from('volunteers').select('email').eq('id', vol.id).single()
+      if (e) throw e
+      const email = (fresh as { email: string | null }).email
+      if (!email) throw { message: 'المتطوع ده مالوش إيميل. ضيف إيميله في ملفه الأول.' }
+      const rows = committees.map((committee) => ({ email: normEmail(email), full_name: vol.full_name_ar, committee, volunteer_id: vol.id, role }))
       const { error } = await supabase.from('committee_leaders').upsert(rows, { onConflict: 'email,committee' })
       if (error) throw error
     },

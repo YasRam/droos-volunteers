@@ -1,3 +1,4 @@
+import OrgCard, { type OrgPublic } from '@/components/OrgCard'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -47,8 +48,11 @@ export default function OrgInfoEditor() {
   })
   if (!v) return <Spinner />
   return (
+    <div className="grid gap-4 xl:grid-cols-2">
     <Card className="max-w-2xl space-y-3">
-      <p className="text-sm text-muted">ده اللي ولي الأمر والطالب بيشوفوه في صفحة الأسرة تحت «عن النشاط».</p>
+      <p className="text-sm text-muted">
+        البيانات دي بتظهر لأولياء الأمور والطلاب في «صفحة الأسرة» (لما يدخلوا بحسابهم)، في آخر الصفحة تحت كارت «عن النشاط». المعاينة تحت بتتغير وانت بتكتب.
+      </p>
       {FIELDS.map((f) => (
         <Field key={f.key} label={f.label} hint={f.hint}>
           {f.long ? (
@@ -62,5 +66,10 @@ export default function OrgInfoEditor() {
         احفظ
       </Button>
     </Card>
+    <div className="max-w-2xl">
+      <p className="mb-2 text-sm font-bold">معاينة: كده هتظهر في صفحة الأسرة</p>
+      <OrgCard org={{ ...v, name: v.name || 'اسم النشاط' } as OrgPublic} />
+    </div>
+    </div>
   )
 }

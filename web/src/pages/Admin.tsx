@@ -67,7 +67,7 @@ export default function Admin() {
           )}
           {p.can('settings.manage') && (
             <section>
-              <h2 className="mb-2 font-bold">النسخ اليومي على جوجل درايف</h2>
+              <h2 className="mb-2 font-bold">النسخ الأسبوعي على جوجل درايف</h2>
               <Backups />
             </section>
           )}
@@ -636,16 +636,16 @@ function Backups() {
   })
   const last = runs.data?.[0]
   const lastOk = runs.data?.find((r) => r.ok)
-  const stale = !lastOk || Date.now() - new Date(lastOk.at).getTime() > 2 * 86_400_000
+  const stale = !lastOk || Date.now() - new Date(lastOk.at).getTime() > 8 * 86_400_000
   return (
     <div className="space-y-4">
       <Card>
         <div className="flex items-start gap-3">
           <HardDrive className="mt-0.5 size-6 shrink-0 text-brand-700" />
           <div className="min-w-0 flex-1">
-            <p className="font-bold">نسخة كاملة كل يوم في جوجل درايف</p>
+            <p className="font-bold">نسخة كاملة كل أسبوع في جوجل درايف</p>
             <p className="mt-1 text-sm text-muted">
-              كل البيانات (المتطوعين، المشاركات، المقابلات، الصلاحيات، السجل...) بتتحفظ في ملف في الدرايف بتاعك الساعة 3 الفجر. بيتحفظ آخر 30 يوم + أول نسخة في كل شهر، وصور البطايق بتتنسخ في فولدر لوحدها.
+              كل البيانات (المتطوعين، المشاركات، المقابلات، الصلاحيات، السجل...) بتتحفظ في ملف في الدرايف بتاعك كل جمعة الساعة 3 الفجر. بيتحفظ آخر 3 نسخ (3 أسابيع)، والنسخة الرابعة بتمسح أقدم واحدة. صور البطايق بتتنسخ في فولدر لوحدها. ولو محتاج نسخة دلوقتي، «تنزيل نسخة احتياطية» تحت.
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
               {linked.isLoading ? null : linked.data ? <Badge tone="green">مربوط</Badge> : <Badge tone="orange">لسه مش مربوط</Badge>}
