@@ -83,6 +83,12 @@ function ImportCard() {
   const pickFile = async (file?: File) => {
     if (!file) return
     setResult(null)
+    if (!file.size) {
+      // some in-app browsers hand the page an empty copy of the chosen file
+      reset()
+      toast.error('الملف وصل فاضي (0 بايت). افتح الموقع من Chrome أو Edge وارفعه من هناك.', { duration: 15000 })
+      return
+    }
     setFileName(file.name)
     try {
       const r = await readImport(file, kind)
