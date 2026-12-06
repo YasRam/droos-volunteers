@@ -63,14 +63,19 @@ export function useMeetings(month: string) {
     queryFn: async () => {
       const next = new Date(month + '-01T00:00:00Z')
       next.setUTCMonth(next.getUTCMonth() + 1)
-      const [m, a] = await Promise.all([
-        supabase.from('meetings').select('*').gte('meeting_date', month + '-01').lt('meeting_date', next.toISOString().slice(0, 10)).order('meeting_date', { ascending: false }),
-        supabase.from('participations').select('meeting_id, volunteer_id').not('meeting_id', 'is', null),
-      ])
+      const m = await supabase.from('meetings').select('*').gte('meeting_date', month + '-01').lt('meeting_date', next.toISOString().slice(0, 10)).order('meeting_date', { ascending: false })
       if (m.error) throw m.error
-      if (a.error) throw a.error
+      // attendance of this month's meetings only, a page at a time (the server returns at most 1000 rows per call)
+      const ids = (m.data as Meeting[]).map((x) => x.id)
       const attendees = new Map<string, string[]>()
-      for (const r of a.data as { meeting_id: string; volunteer_id: string }[]) attendees.set(r.meeting_id, [...(attendees.get(r.meeting_id) ?? []), r.volunteer_id])
+      for (let i = 0; i < ids.length; i += 50) {
+        for (let from = 0; ; from += 1000) {
+          const a = await supabase.from('participations').select('meeting_id, volunteer_id').in('meeting_id', ids.slice(i, i + 50)).order('id').range(from, from + 999)
+          if (a.error) throw a.error
+          for (const r of a.data as { meeting_id: string; volunteer_id: string }[]) attendees.set(r.meeting_id, [...(attendees.get(r.meeting_id) ?? []), r.volunteer_id])
+          if (a.data.length < 1000) break
+        }
+      }
       return (m.data as Meeting[]).map((x) => ({ ...x, attendees: attendees.get(x.id) ?? [] }))
     },
   })

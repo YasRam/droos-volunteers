@@ -11,7 +11,7 @@ import ActivityFields, { activitySchema, checkActivity, contentOn, eventForm, to
 import { VolunteerName } from '@/components/VolunteerLink'
 import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, RequestBadge, Select, Spinner, Tabs } from '@/components/ui'
 import { usePermissions } from '@/lib/auth'
-import { addDays, cairoToday, fmtDate, fmtShort, useDirectory, useLookups } from '@/lib/data'
+import { addDays, cairoToday, fmtDate, fmtShort, useAllValues, useDirectory, useLookups } from '@/lib/data'
 import { toastError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import type { Participation } from '@/lib/types'
@@ -39,6 +39,8 @@ export default function FollowUps() {
   const [to, setTo] = useState(today)
   const [event, setEvent] = useState('')
   const [status, setStatus] = useState('')
+  const [grade, setGrade] = useState('')
+  const events = useAllValues('الحدث')
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState<Participation | null>(null)
   const [groupForm, setGroupForm] = useState(false)
@@ -46,15 +48,23 @@ export default function FollowUps() {
   const navigate = useNavigate()
 
   const q = useQuery({
-    queryKey: ['followups', from, to, event, status],
+    queryKey: ['followups', from, to, event, status, grade],
     queryFn: async () => {
-      let query = supabase.from('participations').select('*').gte('activity_date', from).lte('activity_date', to).order('activity_date', { ascending: false }).limit(3000)
-      if (event) query = query.eq('event', event)
-      if (status) query = query.eq('status', status)
-      const { data, error } = await query
-      if (error) throw error
+      // a page at a time: the server returns at most 1000 rows per call
+      const all: Participation[] = []
+      for (let at = 0; at < 20_000; at += 1000) {
+        let query = supabase.from('participations').select('*').gte('activity_date', from).lte('activity_date', to).order('activity_date', { ascending: false }).order('id').range(at, at + 999)
+        if (event) query = query.eq('event', event)
+        if (status) query = query.eq('status', status)
+        // a class can be for more than one year («1 ب، 2 ب»)
+        if (grade) query = query.ilike('grade', `%${grade}%`)
+        const { data, error } = await query
+        if (error) throw error
+        all.push(...(data as Participation[]))
+        if (data.length < 1000) break
+      }
       // a content preparation shows on its class, not as a line of its own
-      return (data as Participation[]).filter((r) => !r.content_of)
+      return all.filter((r) => !r.content_of)
     },
   })
   // Meetings / family days in the period, including those with nobody recorded as attending yet
@@ -70,8 +80,8 @@ export default function FollowUps() {
   })
   const emptyMeetings = useMemo(() => {
     const used = new Set((q.data ?? []).map((r) => r.meeting_id).filter(Boolean))
-    return status ? [] : (meetings.data ?? []).filter((m) => !used.has(m.id))
-  }, [meetings.data, q.data, status])
+    return status || grade ? [] : (meetings.data ?? []).filter((m) => !used.has(m.id))
+  }, [meetings.data, q.data, status, grade])
   const names = useMemo(() => new Map((dir.data ?? []).map((v) => [v.id, v.full_name_ar])), [dir.data])
 
   const people = useMemo(() => {
@@ -108,24 +118,7 @@ export default function FollowUps() {
           </Button>
         }
       />
-      {groups.length > 0 && (
-        <Card className="mb-4 p-0">
-          <p className="border-b border-line px-4 py-2 text-sm font-bold">الأنشطة الجماعية في الفترة دي</p>
-          <div className="divide-y divide-line">
-            {groups.map((g) => (
-              <button key={g.id} onClick={() => navigate(`/meetings?edit=${g.id}`)} className="flex w-full items-center gap-2 px-4 py-2 text-start text-sm hover:bg-surface">
-                <span className="w-14 shrink-0 text-xs font-semibold text-muted">{fmtShort(g.date)}</span>
-                <span className="min-w-0 flex-1 truncate font-semibold">
-                  {g.event} · {g.subject}
-                </span>
-                {g.count ? <Badge tone="brand">{g.count} حاضر</Badge> : <Badge tone="orange">مفيش حضور متسجل</Badge>}
-                <Pencil className="size-4 text-muted" />
-              </button>
-            ))}
-          </div>
-        </Card>
-      )}
-      <Card className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <Card className="sticky top-14 z-20 mb-4 grid grid-cols-2 gap-3 shadow-sm lg:grid-cols-6">
         <Field label="من">
           <Input type="date" value={from} min={anyDate ? undefined : addDays(today, -7)} onChange={(e) => setFrom(e.target.value)} />
         </Field>
@@ -133,7 +126,10 @@ export default function FollowUps() {
           <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
         </Field>
         <Field label="الحدث">
-          <Select value={event} onChange={(e) => setEvent(e.target.value)} placeholder="الكل" options={lookups.data?.list('الحدث') ?? []} />
+          <Select value={event} onChange={(e) => setEvent(e.target.value)} placeholder="الكل" options={[...new Set([...(events.data ?? []), ...(lookups.data?.list('الحدث') ?? [])])]} />
+        </Field>
+        <Field label="السنة">
+          <Select value={grade} onChange={(e) => setGrade(e.target.value)} placeholder="الكل" options={lookups.data?.list('السنة الدراسية') ?? []} />
         </Field>
         <Field label="الحالة">
           <Select
@@ -156,6 +152,23 @@ export default function FollowUps() {
           </Field>
         </div>
       </Card>
+      {groups.length > 0 && (
+        <Card className="mb-4 p-0">
+          <p className="border-b border-line px-4 py-2 text-sm font-bold">الأنشطة الجماعية في الفترة دي</p>
+          <div className="divide-y divide-line">
+            {groups.map((g) => (
+              <button key={g.id} onClick={() => navigate(`/meetings?edit=${g.id}`)} className="flex w-full items-center gap-2 px-4 py-2 text-start text-sm hover:bg-surface">
+                <span className="w-14 shrink-0 text-xs font-semibold text-muted">{fmtShort(g.date)}</span>
+                <span className="min-w-0 flex-1 truncate font-semibold">
+                  {g.event} · {g.subject}
+                </span>
+                {g.count ? <Badge tone="brand">{g.count} حاضر</Badge> : <Badge tone="orange">مفيش حضور متسجل</Badge>}
+                <Pencil className="size-4 text-muted" />
+              </button>
+            ))}
+          </div>
+        </Card>
+      )}
       <Tabs
         value={view}
         onChange={(v) => setView(v as 'person' | 'day')}

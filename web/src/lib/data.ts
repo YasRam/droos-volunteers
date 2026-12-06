@@ -62,6 +62,19 @@ export function useLookups() {
   })
 }
 
+/** Every value of a list, hidden ones too (for filters: old records keep hidden values). */
+export function useAllValues(name: string) {
+  return useQuery({
+    queryKey: ['lookups-all', name],
+    staleTime: 30 * 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('lookups').select('value').eq('list', name).is('parent', null).order('sort_order')
+      if (error) throw error
+      return [...new Set((data as { value: string }[]).map((r) => r.value))]
+    },
+  })
+}
+
 /** A list from «القوائم», falling back to the built-in values until it has some. */
 export function useList(name: string, fallback: readonly string[], keep?: string | null) {
   const q = useLookups()
