@@ -27,7 +27,7 @@
 - **students:** students, guardians, phones, student_private, terms, enrollments, applications, class_sessions, attendance (+marks), groups, schedule_pauses, feedback, notes, accounts, org_info.
 - **app:** دوال security definer: `has_perm(text)`, `my_volunteer_id()`, `is_internal()` + `begin_internal()/end_internal()` (أي أوتوماتيك يتلف فيهم)، `today()`, `notify`, `leads`, `my_committees`, `pre_request` (PostgREST hook، بيشتغل كـ anon كمان — anon محتاج usage على schema app).
 - Grants: migration 45 قفل execute عن anon/public على كل الدوال؛ المفتوح لـ anon: join_form, join_activity, my_context, report_error.
-- آخر migration: `20261206000054_backup_in_parts.sql`. الجديدة رقمها 55.
+- آخر migration: `20261206000056_guardians_report_grades.sql`. الجديدة رقمها 57. (55 دمج «مكان الاجتماع» في «المكان» و«نوع المجموعة» في «لمين»؛ «نوع الحدث» قايمة واحدة بشيبس الأحداث)
 
 ## طريقة الشغل
 1. تغيير الداتابيز = migration جديدة في `supabase/migrations/`.
