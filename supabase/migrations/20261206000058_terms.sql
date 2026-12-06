@@ -97,3 +97,4 @@ end;
 $$;
 revoke all on function students.copy_term(uuid, uuid, boolean) from public, anon;
 grant execute on function students.copy_term(uuid, uuid, boolean) to authenticated;
+revoke all on function students.enrollment_not_blacklisted() from public, anon, authenticated;
