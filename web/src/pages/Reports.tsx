@@ -362,7 +362,7 @@ function SheetLinks() {
   const keys = [
     { key: 'report_sheet_eval', label: 'شيت التقييم الفني', hint: 'لازم يكون فيه تابة «اقتراح»، والزرار بيعمل منها تابة لكل شهر' },
     { key: 'report_sheet_meetings', label: 'شيت الاجتماعات', hint: 'تابة لكل شهر (يناير، فبراير...)، ولو مش موجودة بتتعمل' },
-    { key: 'sheets_webapp_url', label: 'لينك السكريبت', hint: 'من السكريبت: Deploy ← Web app، وانسخ اللينك اللي بيخلص بـ /exec' },
+    { key: 'sheets_webapp_url', label: 'لينك السكريبت', hint: 'بيبدأ بـ https://script.google.com/macros/s/ وبيخلص بـ /exec' },
   ]
   const q = useQuery({
     queryKey: ['setting', 'report-sheets'],
@@ -390,34 +390,47 @@ function SheetLinks() {
     },
     onError: toastError,
   })
+  const link = (k: (typeof keys)[number]) => (
+    <Field key={k.key} label={k.label} hint={k.hint}>
+      <div className="flex items-center gap-2">
+        <Link2 className="size-4 shrink-0 text-muted" />
+        <Input dir="ltr" value={draft[k.key] ?? q.data?.[k.key] ?? ''} onChange={(e) => setDraft((d) => ({ ...d, [k.key]: e.target.value }))} />
+        {(q.data?.[k.key] ?? '') && k.key !== 'sheets_webapp_url' && (
+          <a href={q.data?.[k.key]} target="_blank" rel="noreferrer" className="shrink-0 text-brand-700" aria-label="افتح">
+            <ExternalLink className="size-4" />
+          </a>
+        )}
+      </div>
+    </Field>
+  )
   if (q.isLoading) return <Spinner />
   return (
-    <Card className="space-y-4">
-      <p className="text-sm text-muted">الشيتات دي بتاعتكم على جوجل درايف. الزرار بيكتب فيها هي نفسها، في تابة الشهر.</p>
-      <details className="rounded-xl bg-surface p-3 text-sm">
-        <summary className="cursor-pointer font-semibold">إزاي أجيب «لينك السكريبت»؟</summary>
-        <ol className="mt-2 list-decimal space-y-1 ps-5">
-          <li>افتح السكريبت «نسخ احتياطي - دروس التقوية» من script.google.com بحساب y.r.a.elnobe.</li>
-          <li>فوق على اليمين: Deploy ← New deployment.</li>
-          <li>جنب «Select type» دوس على الترس واختار Web app.</li>
-          <li>Execute as: Me — Who has access: Anyone. ودوس Deploy (لو طلب موافقة، وافق).</li>
-          <li>انسخ «Web app URL» اللي بيخلص بـ /exec وحطه في الخانة تحت واحفظ.</li>
-        </ol>
-        <p className="mt-2 text-xs text-muted">السكريبت مش بيكتب حاجة غير لو اللي داس الزرار داخل الموقع ومعاه صلاحية الإحصائيات.</p>
-      </details>
-      {keys.map((k) => (
-        <Field key={k.key} label={k.label} hint={k.hint}>
-          <div className="flex items-center gap-2">
-            <Link2 className="size-4 shrink-0 text-muted" />
-            <Input dir="ltr" value={draft[k.key] ?? q.data?.[k.key] ?? ''} onChange={(e) => setDraft((d) => ({ ...d, [k.key]: e.target.value }))} />
-            {(q.data?.[k.key] ?? '') && k.key !== 'sheets_webapp_url' && (
-              <a href={q.data?.[k.key]} target="_blank" rel="noreferrer" className="shrink-0 text-brand-700" aria-label="افتح">
-                <ExternalLink className="size-4" />
-              </a>
-            )}
-          </div>
-        </Field>
-      ))}
+    <Card className="space-y-5">
+      <section className="space-y-3 rounded-xl p-4 ring-1 ring-line">
+        <div>
+          <h3 className="font-bold">1. الشيتات</h3>
+          <p className="text-xs text-muted">شيتاتكم على جوجل درايف. زرار «حدّث الشيتات» بيكتب فيها هي نفسها، في تابة الشهر.</p>
+        </div>
+        {keys.filter((k) => k.key !== 'sheets_webapp_url').map((k) => link(k))}
+      </section>
+      <section className="space-y-3 rounded-xl p-4 ring-1 ring-line">
+        <div>
+          <h3 className="font-bold">2. لينك السكريبت</h3>
+          <p className="text-xs text-muted">السكريبت هو اللي بيكتب في الشيتات وبيبعت إيميلات الإدارة اللي بتتبعت بإيدك.</p>
+        </div>
+        <details className="rounded-xl bg-surface p-3 text-sm">
+          <summary className="cursor-pointer font-semibold">بيتجاب منين؟</summary>
+          <ol className="mt-2 list-decimal space-y-1 ps-5">
+            <li>افتح script.google.com بحساب droosmng، وافتح مشروع «نسخ احتياطي - دروس التقوية».</li>
+            <li>فوق: «نشر» (Deploy) ← «عملية نشر جديدة» (New deployment).</li>
+            <li>جنب «اختيار النوع» دوس على الترس واختار «تطبيق ويب» (Web app).</li>
+            <li>التنفيذ باسم: أنا — مَن يمكنه الوصول: أي شخص. ودوس «نشر» (ولو طلب موافقة، وافق).</li>
+            <li>انسخ «عنوان URL لتطبيق الويب» اللي بيخلص بـ /exec وحطه هنا واحفظ.</li>
+          </ol>
+          <p className="mt-2 text-xs text-muted">اللينك مش بيعمل حاجة غير لو الطلب جاي من حد داخل الموقع ومعاه الصلاحية.</p>
+        </details>
+        {link(keys.find((k) => k.key === 'sheets_webapp_url')!)}
+      </section>
       <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!Object.keys(draft).length}>
         حفظ
       </Button>

@@ -3,7 +3,7 @@ import { CheckCircle2, MailWarning, RefreshCw, Send } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button, Card, Field, Input, PageHeader, Spinner, Tabs, Textarea, Toggle } from '@/components/ui'
-import { VolunteerChips } from '@/components/VolunteerPick'
+import { VolunteerRowsByCommittee } from '@/components/VolunteerPick'
 import { fmtShort } from '@/lib/data'
 import { toastError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
@@ -145,7 +145,7 @@ function Compose({ kind }: { kind: Kind }) {
       {kind === 'access' ? (
         <>
           <Field label="المتطوعين اللي ليهم أكسس على المكان" hint="القايمة بتتحفظ لوحدها: المرة الجاية بتلاقيها زي ما هي، تزوّد أو تشيل وتبعت. بيتبعت جدول فيه الاسم والرقم واللجنة">
-            <VolunteerChips value={ids} onChange={setIds} />
+            <VolunteerRowsByCommittee value={ids} onChange={setIds} />
           </Field>
           <Field label="كلمة قبل الجدول (اختياري)">
             <Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
@@ -192,37 +192,49 @@ function MailSettingsForm() {
   const v = { ...q.data, ...draft }
   const set = (k: keyof MailSettings) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [k]: e.target.value }))
   return (
-    <Card className="space-y-4">
-      <Toggle
-        checked={v.enabled}
-        onChange={(on: boolean) => setDraft((d) => ({ ...d, enabled: on }))}
-        label="المتابعة اليومية والتعديلات بيتبعتوا لوحدهم"
-      />
-      <Field label="عنوان إيميل المتابعة الشهري" hint="{month} و{year} بيتبدلوا بشهر الحدث، زي «… 11/2026». كل شهر بيروح على إيميله.">
-        <Input value={v.followup_subject ?? ''} onChange={set('followup_subject')} />
-      </Field>
-      <ThreadCheck kind="followup" />
-      <Field label="الرسالة مع ملف المتابعة">
-        <Input value={v.followup_body ?? ''} onChange={set('followup_body')} />
-      </Field>
-      <Field label="الرسالة مع ملف التعديلات">
-        <Input value={v.edits_body ?? ''} onChange={set('edits_body')} />
-      </Field>
-      <Field label="عنوان إيميل الأكسس">
-        <Input value={v.access_subject ?? ''} onChange={set('access_subject')} />
-      </Field>
-      <Field label="عنوان إيميل التطورات">
-        <Input value={v.updates_subject ?? ''} onChange={set('updates_subject')} />
-      </Field>
-      <Field label="عنوان إيميل الطلبات">
-        <Input value={v.requests_subject ?? ''} onChange={set('requests_subject')} />
-      </Field>
-      <Field label="إيميل الإدارة (اختياري)" hint="لو اتكتب، بيدوّر بس في الإيميلات اللي جاية منه">
-        <Input dir="ltr" value={v.management_email ?? ''} onChange={set('management_email')} />
-      </Field>
-      <Field label="لو الإيميل مش موجود، يبلّغ مين" hint="بيوصله إيميل إن المتابعة مستنية">
-        <Input dir="ltr" value={v.error_email ?? ''} onChange={set('error_email')} />
-      </Field>
+    <Card className="space-y-5">
+      <Section title="1. التشغيل" hint="الإيميلات بتتبعت من حساب droosmng «رد على الكل» على إيميل الإدارة نفسه.">
+        <Toggle
+          checked={v.enabled}
+          onChange={(on: boolean) => setDraft((d) => ({ ...d, enabled: on }))}
+          label="المتابعة اليومية والتعديلات بيتبعتوا لوحدهم (الفجر ونص الليل)"
+        />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="إيميل الإدارة" hint="اختياري: لو اتكتب، بيدوّر بس في الإيميلات اللي جاية منه">
+            <Input dir="ltr" value={v.management_email ?? ''} onChange={set('management_email')} placeholder="name@example.com" />
+          </Field>
+          <Field label="لو إيميل الإدارة مش موجود، يبلّغ مين" hint="بيوصله إيميل إن المتابعة مستنية">
+            <Input dir="ltr" value={v.error_email ?? ''} onChange={set('error_email')} />
+          </Field>
+        </div>
+      </Section>
+      <Section title="2. إيميل المتابعة الشهري" hint="ده الإيميل اللي المتابعة اليومية والتعديلات بيترد عليه كل يوم.">
+        <Field label="العنوان" hint="{month} و{year} بيتبدلوا بشهر الحدث، زي «… 11/2026». كل شهر بيروح على إيميله.">
+          <Input value={v.followup_subject ?? ''} onChange={set('followup_subject')} />
+        </Field>
+        <ThreadCheck kind="followup" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="الرسالة مع ملف المتابعة">
+            <Textarea rows={2} value={v.followup_body ?? ''} onChange={set('followup_body')} />
+          </Field>
+          <Field label="الرسالة مع ملف التعديلات">
+            <Textarea rows={2} value={v.edits_body ?? ''} onChange={set('edits_body')} />
+          </Field>
+        </div>
+      </Section>
+      <Section title="3. الإيميلات اللي بتتبعت بإيدك" hint="عنوان إيميل الإدارة اللي كل واحدة بيترد عليه (من التابات اللي فوق).">
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="الأكسس">
+            <Input value={v.access_subject ?? ''} onChange={set('access_subject')} />
+          </Field>
+          <Field label="التطورات">
+            <Input value={v.updates_subject ?? ''} onChange={set('updates_subject')} />
+          </Field>
+          <Field label="الطلبات">
+            <Input value={v.requests_subject ?? ''} onChange={set('requests_subject')} />
+          </Field>
+        </div>
+      </Section>
       <Button onClick={() => save.mutate()} loading={save.isPending} disabled={!Object.keys(draft).length}>
         حفظ
       </Button>
@@ -266,5 +278,17 @@ function MailLog() {
         </tbody>
       </table>
     </Card>
+  )
+}
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <section className="space-y-3 rounded-xl p-4 ring-1 ring-line">
+      <div>
+        <h3 className="font-bold">{title}</h3>
+        {hint && <p className="text-xs text-muted">{hint}</p>}
+      </div>
+      {children}
+    </section>
   )
 }

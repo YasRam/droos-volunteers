@@ -80,3 +80,46 @@ export function VolunteerChips({ value, onChange }: { value: string[]; onChange:
     </div>
   )
 }
+
+/** A kept list of volunteers: one per row, grouped by main committee, with the phone beside each name. */
+export function VolunteerRowsByCommittee({ value, onChange }: { value: string[]; onChange: (ids: string[]) => void }) {
+  const vols = useVolunteers()
+  const groups = useMemo(() => {
+    const byId = new Map((vols.data ?? []).map((v) => [v.id, v]))
+    const out = new Map<string, VolunteerWithStats[]>()
+    for (const id of value) {
+      const v = byId.get(id)
+      if (!v) continue
+      const c = v.main_committee || 'من غير لجنة'
+      out.set(c, [...(out.get(c) ?? []), v])
+    }
+    return [...out.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0], 'ar'))
+      .map(([c, list]) => [c, list.sort((x, y) => x.full_name_ar.localeCompare(y.full_name_ar, 'ar'))] as const)
+  }, [value, vols.data])
+  return (
+    <div className="space-y-3">
+      <VolunteerSearch onPick={(v) => onChange([...value, v.id])} exclude={value} placeholder="ضيف متطوع: دوّر بالاسم أو الكود أو التليفون" />
+      {groups.length === 0 && <p className="text-sm text-muted">القايمة فاضية.</p>}
+      {groups.map(([committee, list]) => (
+        <div key={committee} className="overflow-hidden rounded-xl ring-1 ring-line">
+          <p className="flex items-center justify-between bg-surface px-3 py-1.5 text-sm font-bold">
+            {committee} <span className="text-xs font-normal text-muted">{list.length}</span>
+          </p>
+          <ul className="divide-y divide-line">
+            {list.map((v) => (
+              <li key={v.id} className="flex items-center gap-3 px-3 py-1.5 text-sm">
+                <span className="flex-1 font-semibold">{v.full_name_ar}</span>
+                <span className="ltr text-xs text-muted">{v.phone}</span>
+                <button type="button" onClick={() => onChange(value.filter((x) => x !== v.id))} className="rounded-lg p-1 text-muted hover:bg-red-50 hover:text-red-600" aria-label={`شيل ${v.full_name_ar}`} title="شيله من القايمة">
+                  <X className="size-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {value.length > 0 && <p className="text-xs text-muted">الإجمالي: {value.length}</p>}
+    </div>
+  )
+}

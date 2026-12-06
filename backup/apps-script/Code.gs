@@ -568,14 +568,28 @@ function mailByHand_(token, body) {
   if (kind === 'access') {
     ids = (body.ids || []).map(String);
     if (!ids.length) throw new Error('اختار المتطوعين الأول');
-    const rows = sb_('rpc/mail_access_rows', token, { p_ids: ids }) || [];
+    const rows = (sb_('rpc/mail_access_rows', token, { p_ids: ids }) || [])
+      .map((r) => Object.assign({}, r, { committee: r.committee || 'من غير لجنة' }))
+      .sort((a, b) => a.committee.localeCompare(b.committee, 'ar') || String(a.name).localeCompare(String(b.name), 'ar'));
     const note = String(body.note || '').trim();
-    plain = (note ? note + '\n\n' : '') + rows.map((r, i) => (i + 1) + '. ' + r.name + ' — ' + (r.phone || '') + ' — ' + (r.committee || '')).join('\n');
-    html = (note ? '<p>' + esc_(note).replace(/\n/g, '<br>') + '</p>' : '') +
+    // one row per name, grouped under its committee
+    const groups = [];
+    rows.forEach((r) => {
+      const last = groups[groups.length - 1];
+      if (last && last.committee === r.committee) last.rows.push(r);
+      else groups.push({ committee: r.committee, rows: [r] });
+    });
+    plain = (note ? note + '\n\n' : '') + groups.map((g) =>
+      g.committee + ' (' + g.rows.length + ')\n' + g.rows.map((r, i) => (i + 1) + '. ' + r.name + ' — ' + (r.phone || '')).join('\n')).join('\n\n') +
+      '\n\nالإجمالي: ' + rows.length;
+    html = '<div dir="rtl">' + (note ? '<p>' + esc_(note).replace(/\n/g, '<br>') + '</p>' : '') +
       '<table dir="rtl" border="1" cellpadding="6" style="border-collapse:collapse">' +
-      '<tr style="background:#d9ead3"><th>م</th><th>الاسم</th><th>الرقم</th><th>اللجنة</th></tr>' +
-      rows.map((r, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc_(r.name) + '</td><td>' + esc_(r.phone) + '</td><td>' + esc_(r.committee) + '</td></tr>').join('') +
-      '</table>';
+      '<tr style="background:#d9ead3"><th>م</th><th>الاسم</th><th>الرقم</th></tr>' +
+      groups.map((g) =>
+        '<tr style="background:#f3f3f3"><td colspan="3"><b>' + esc_(g.committee) + '</b> (' + g.rows.length + ')</td></tr>' +
+        g.rows.map((r, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc_(r.name) + '</td><td>' + esc_(r.phone) + '</td></tr>').join('')).join('') +
+      '<tr><td colspan="3"><b>الإجمالي: ' + rows.length + '</b></td></tr>' +
+      '</table></div>';
   } else {
     plain = String(body.text || '').trim();
     if (!plain) throw new Error('اكتب الرسالة الأول');
