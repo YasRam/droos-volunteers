@@ -131,7 +131,7 @@ function Compose({ kind }: { kind: Kind }) {
   })
   const ready = kind === 'access' ? ids.length > 0 : text.trim().length > 0
   return (
-    <Card className="max-w-3xl space-y-4">
+    <Card className="space-y-4">
       <ThreadCheck kind={kind} />
       {kind === 'access' ? (
         <>
@@ -183,7 +183,7 @@ function MailSettingsForm() {
   const v = { ...q.data, ...draft }
   const set = (k: keyof MailSettings) => (e: { target: { value: string } }) => setDraft((d) => ({ ...d, [k]: e.target.value }))
   return (
-    <Card className="max-w-3xl space-y-4">
+    <Card className="space-y-4">
       <Toggle
         checked={v.enabled}
         onChange={(on: boolean) => setDraft((d) => ({ ...d, enabled: on }))}
@@ -231,9 +231,9 @@ function MailLog() {
     },
   })
   if (q.isLoading) return <Spinner />
-  if (!q.data?.length) return <Card className="max-w-3xl text-sm text-muted">لسه مفيش إيميلات اتبعتت.</Card>
+  if (!q.data?.length) return <Card className="text-sm text-muted">لسه مفيش إيميلات اتبعتت.</Card>
   return (
-    <Card className="max-w-4xl overflow-x-auto p-0">
+    <Card className="overflow-x-auto p-0">
       <table className="w-full text-sm">
         <thead className="bg-surface text-xs text-muted">
           <tr>

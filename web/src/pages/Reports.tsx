@@ -334,7 +334,7 @@ function FollowupReport() {
     }
   }
   return (
-    <Card className="max-w-2xl space-y-4">
+    <Card className="space-y-4">
       <div className="flex items-start gap-3">
         <FileSpreadsheet className="mt-0.5 size-6 shrink-0 text-brand-700" />
         <p className="text-sm text-muted">
@@ -392,7 +392,7 @@ function SheetLinks() {
   })
   if (q.isLoading) return <Spinner />
   return (
-    <Card className="max-w-3xl space-y-4">
+    <Card className="space-y-4">
       <p className="text-sm text-muted">الشيتات دي بتاعتكم على جوجل درايف. الزرار بيكتب فيها هي نفسها، في تابة الشهر.</p>
       <details className="rounded-xl bg-surface p-3 text-sm">
         <summary className="cursor-pointer font-semibold">إزاي أجيب «لينك السكريبت»؟</summary>

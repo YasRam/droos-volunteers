@@ -289,7 +289,7 @@ export default function Layout() {
           </div>
         </header>
 
-        <main className="mx-auto max-w-5xl px-4 pb-28 pt-4 lg:pb-10 print:max-w-none print:p-0">
+        <main className="mx-auto max-w-6xl px-4 pb-28 pt-4 lg:pb-10 print:max-w-none print:p-0">
           <PageErrorBoundary key={location.pathname}>
               <Suspense fallback={<Spinner />}>
                 <Outlet />

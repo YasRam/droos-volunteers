@@ -323,7 +323,7 @@ export default function StudentForm() {
   return (
     <>
       <PageHeader title={isNew ? 'طالب جديد' : `تعديل ${f.full_name}`} subtitle={isNew ? 'بعد الحفظ بيبقى طلب التحاق في «القبول» بحالة «انتظار».' : undefined} />
-      <div className="max-w-3xl space-y-4">
+      <div className="space-y-4">
         <Section title="الطالب">
           <Field label="اسم الطالب رباعي">
             <Input value={f.full_name} onChange={(e) => onName(e.target.value)} />
