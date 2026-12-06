@@ -1115,10 +1115,13 @@ function EventTypes({ event, types, onEdit, onChange }: { event: string | null; 
     else onChange()
     return !error
   }
-  const move = async (i: number, dir: -1 | 1) => {
+  const [dragged, setDragged] = useState<number | null>(null)
+  const move = (i: number, dir: -1 | 1) => moveTo(i, i + dir)
+  const moveTo = async (from: number, to: number) => {
+    if (from === to || to < 0 || to >= types.length) return
     const order = [...types]
-    const [x] = order.splice(i, 1)
-    order.splice(i + dir, 0, x)
+    const [x] = order.splice(from, 1)
+    order.splice(to, 0, x)
     for (const [k, r] of order.entries()) {
       if (r.sort_order !== (k + 1) * 10 && !(await run(() => supabase.from('lookups').update({ sort_order: (k + 1) * 10 }).eq('id', r.id)))) return
     }
@@ -1135,7 +1138,18 @@ function EventTypes({ event, types, onEdit, onChange }: { event: string | null; 
     <div className="space-y-2 bg-surface/60 px-4 py-3 sm:ps-12">
       {!types.length && <p className="text-xs text-muted">مفيش أنواع تحت «{event}».</p>}
       {types.map((r, i) => (
-        <div key={r.id} className={clsx('flex items-center gap-2 rounded-xl bg-white px-3 py-1.5 text-sm', !r.is_active && 'opacity-60')}>
+        <div
+          key={r.id}
+          draggable
+          onDragStart={() => setDragged(i)}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={() => {
+            if (dragged !== null) moveTo(dragged, i)
+            setDragged(null)
+          }}
+          className={clsx('flex cursor-grab items-center gap-2 rounded-xl bg-white px-3 py-1.5 text-sm', !r.is_active && 'opacity-60', dragged === i && 'opacity-40')}
+        >
+          <GripVertical className="hidden size-4 shrink-0 text-muted lg:block" />
           <div className="flex">
             <button onClick={() => move(i, -1)} disabled={i === 0} className="text-muted disabled:opacity-30" aria-label="لفوق" title="لفوق"><ArrowUp className="size-4" /></button>
             <button onClick={() => move(i, 1)} disabled={i === types.length - 1} className="text-muted disabled:opacity-30" aria-label="لتحت" title="لتحت"><ArrowDown className="size-4" /></button>

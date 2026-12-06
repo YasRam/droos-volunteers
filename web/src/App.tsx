@@ -10,7 +10,7 @@ const lazy = <T extends ComponentType<any>>(load: () => Promise<{ default: T }>)
       throw e
     }),
   )
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import Layout from '@/components/Layout'
 import { Spinner } from '@/components/ui'
 import { useAuth, usePermissions } from '@/lib/auth'
@@ -40,6 +40,10 @@ const AuditLog = lazy(() => import('@/pages/AuditLog'))
 const Join = lazy(() => import('@/pages/Join'))
 const VolunteerForm = lazy(() => import('@/pages/VolunteerForm'))
 const Family = lazy(() => import('@/pages/Family'))
+function FamilyPreview() {
+  const { id } = useParams()
+  return <Family previewOf={id} />
+}
 
 /** Old address → new one, keeping ?absence=… and ?date=… from old notifications. */
 function KeepQuery({ to, tab }: { to: string; tab: string }) {
@@ -86,6 +90,7 @@ export default function App() {
     <PageErrorBoundary>
     <Suspense fallback={<Spinner />}>
       <Routes>
+        <Route path="family-preview/:id" element={<Guard allow={p.can('students.view_all')}><FamilyPreview /></Guard>} />
         <Route element={<Layout />}>
           <Route index element={<Home />} />
           <Route path="me" element={<Guard allow={Boolean(p.volunteerId)}><MyProfile /></Guard>} />

@@ -111,6 +111,16 @@ select t.ok((select string_agg(full_name, ',') from students.siblings((select si
 select t.ok((select string_agg(full_name, ',') from students.siblings((select id from students.students where full_name = 'منى'))) = 'أحمد', 'and the other way');
 select t.ok((select children from students.guardians_report() where full_name = 'أبو أحمد') = 1, 'guardians report: children per guardian');
 select t.ok((select household_size from students.student_private p join students.students s on s.id = p.student_id where s.full_name = 'منى') = 7, 'household size kept as written');
+select t.ok((select string_agg(c ->> 'full_name', ',' order by c ->> 'full_name') from jsonb_array_elements(students.family_preview((select sid from ids)) -> 'children') c) = 'أحمد,منى',
+            'staff preview of the family page: the student and his sister');
+reset role;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000000a1","email":"01011112222@family.droos","role":"authenticated"}', false);
+set role authenticated;
+do $$ begin
+  perform students.family_preview((select id from students.students where full_name = 'غريب'));
+  raise exception 'FAIL: a guardian used the staff preview';
+exception when insufficient_privilege then perform t.ok(true, 'a guardian can''t use the staff preview');
+end $$;
 reset role;
 
 \echo ALL FAMILY/RULES TESTS PASSED

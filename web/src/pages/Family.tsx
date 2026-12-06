@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { Bell, CalendarDays, CheckCircle2, ClipboardList, LogOut, MessageSquare, ScrollText } from 'lucide-react'
+import { Bell, CalendarDays, Eye, CheckCircle2, ClipboardList, LogOut, MessageSquare, ScrollText } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Badge, Button, Card, Modal, Spinner, Textarea, type Tone } from '@/components/ui'
 import OrgCard from '@/components/OrgCard'
+import { useNavigate } from 'react-router-dom'
 import { useAuth } from '@/lib/auth'
 import { fmtDate } from '@/lib/data'
 import { toastError } from '@/lib/errors'
@@ -49,11 +50,11 @@ const MARK_TONE: Record<string, Tone> = {
 const STATUS_TONE: Record<string, Tone> = { نشط: 'green', تحذير: 'orange', مفصول: 'red', منقطع: 'gray', اتنقل: 'gray' }
 const hhmm = (t: string) => t.slice(0, 5)
 
-function useHome() {
+function useHome(previewOf?: string) {
   return useQuery({
-    queryKey: ['family-home'],
+    queryKey: ['family-home', previewOf ?? ''],
     queryFn: async () => {
-      const { data, error } = await sdb().rpc('family_home')
+      const { data, error } = previewOf ? await sdb().rpc('family_preview', { p_student: previewOf }) : await sdb().rpc('family_home')
       if (error) throw error
       return data as Home
     },
@@ -61,9 +62,10 @@ function useHome() {
 }
 
 /** The page guardians and students see: their children, classes, attendance and the rules. */
-export default function Family() {
+export default function Family({ previewOf }: { previewOf?: string } = {}) {
   const { signOut } = useAuth()
-  const home = useHome()
+  const navigate = useNavigate()
+  const home = useHome(previewOf)
   const [rulesOpen, setRulesOpen] = useState(false)
   const h = home.data
   const wa = useQuery({
@@ -76,11 +78,18 @@ export default function Family() {
     },
   })
   useEffect(() => {
-    if (h && h.kind === 'guardian' && !h.rules_done) setRulesOpen(true)
+    if (!previewOf && h && h.kind === 'guardian' && !h.rules_done) setRulesOpen(true)
   }, [h?.kind, h?.rules_done]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="min-h-dvh bg-surface pb-10">
+      {previewOf && (
+        <div className="sticky top-0 z-30 flex items-center gap-2 bg-amber-100 px-4 py-2 text-sm text-amber-900">
+          <Eye className="size-4" />
+          <span className="flex-1">معاينة: كده ولي الأمر بيشوف الصفحة. مفيش حاجة هنا بتتغير.</span>
+          <Button size="sm" variant="secondary" onClick={() => navigate(-1)}>رجوع</Button>
+        </div>
+      )}
       <header className="bg-white shadow-sm">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
           <img src={`${import.meta.env.BASE_URL}logo-mark.png`} alt="" className="h-11 w-auto" />
@@ -89,7 +98,7 @@ export default function Family() {
             <p className="text-xs text-muted">{h?.kind === 'student' ? 'طالب' : 'ولي أمر'} · نشاط دروس التقوية</p>
           </div>
           <img src={`${import.meta.env.BASE_URL}resala.png`} alt="جمعية رسالة" className="hidden h-8 w-auto sm:block" />
-          <button onClick={() => void signOut()} className="flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-muted hover:bg-surface" title="خروج">
+          <button onClick={() => !previewOf && void signOut()} disabled={Boolean(previewOf)} className="flex items-center gap-1 rounded-lg px-2 py-1 text-sm text-muted hover:bg-surface" title="خروج">
             <LogOut className="size-4" /> خروج
           </button>
         </div>
@@ -116,12 +125,12 @@ export default function Family() {
             {h.children.map((c) => (
               <ChildCard key={c.id} c={c} whatsapp={(wa.data ?? []).filter((w) => w.student_id === c.id)} />
             ))}
-            <Notifications />
+            {!previewOf && <Notifications />}
             {h.org && <OrgCard org={h.org} />}
           </>
         )}
       </main>
-      {rulesOpen && h && <FamilyRulesModal readOnly={h.kind !== 'guardian'} onClose={() => setRulesOpen(false)} />}
+      {rulesOpen && h && <FamilyRulesModal readOnly={Boolean(previewOf) || h.kind !== 'guardian'} onClose={() => setRulesOpen(false)} />}
     </div>
   )
 }

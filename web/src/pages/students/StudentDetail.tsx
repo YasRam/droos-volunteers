@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BellRing, CalendarX, MessageSquarePlus, Pencil, Phone, Printer, Trash2 } from 'lucide-react'
+import { BellRing, CalendarX, Eye, MessageSquarePlus, Pencil, Phone, Printer, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
@@ -97,6 +97,11 @@ export default function StudentDetail() {
             {a.flags && <Button variant="secondary" onClick={() => setModal('flag')}><BellRing className="size-4" /> استدعاء / فصل مؤقت</Button>}
             {a.flags && <Button variant="secondary" onClick={() => setModal('leave')}><CalendarX className="size-4" /> إجازة</Button>}
             <Button variant="secondary" onClick={() => setModal('note')}><MessageSquarePlus className="size-4" /> ملاحظة</Button>
+            {can('students.view_all') && (
+              <Link to={`/family-preview/${s.id}`}>
+                <Button variant="secondary"><Eye className="size-4" /> شوف صفحة الأسرة</Button>
+              </Link>
+            )}
             {can('students.delete') && (
               <Button
                 variant="ghost"
