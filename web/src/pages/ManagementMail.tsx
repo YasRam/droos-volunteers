@@ -18,6 +18,7 @@ type MailSettings = {
   followup_body: string
   edits_body: string
   access_subject: string | null
+  access_ids: string[]
   updates_subject: string | null
   requests_subject: string | null
   error_email: string | null
@@ -117,13 +118,21 @@ function ThreadCheck({ kind }: { kind: Kind | 'followup' }) {
 
 function Compose({ kind }: { kind: Kind }) {
   const qc = useQueryClient()
-  const [ids, setIds] = useState<string[]>([])
+  const settings = useMailSettings()
+  // the access list is kept: it starts from the last saved one, and every change is saved
+  const [picked, setPicked] = useState<string[] | null>(null)
+  const ids = picked ?? settings.data?.access_ids ?? []
+  const setIds = async (next: string[]) => {
+    setPicked(next)
+    const { error } = await supabase.from('mail_settings').update({ access_ids: next }).eq('id', true)
+    if (error) return toastError(error)
+    qc.invalidateQueries({ queryKey: ['mail-settings'] })
+  }
   const [text, setText] = useState('')
   const send = useMutation({
     mutationFn: () => askScript<{ subject: string }>({ report: `mail_${kind}`, ids, note: text, text }),
     onSuccess: (r) => {
       toast.success(`اتبعت على «${r.subject}»`)
-      setIds([])
       setText('')
       qc.invalidateQueries({ queryKey: ['mail-log'] })
     },
@@ -135,7 +144,7 @@ function Compose({ kind }: { kind: Kind }) {
       <ThreadCheck kind={kind} />
       {kind === 'access' ? (
         <>
-          <Field label="المتطوعين اللي ليهم أكسس على المكان" hint="بيتبعت جدول فيه الاسم والرقم واللجنة">
+          <Field label="المتطوعين اللي ليهم أكسس على المكان" hint="القايمة بتتحفظ لوحدها: المرة الجاية بتلاقيها زي ما هي، تزوّد أو تشيل وتبعت. بيتبعت جدول فيه الاسم والرقم واللجنة">
             <VolunteerChips value={ids} onChange={setIds} />
           </Field>
           <Field label="كلمة قبل الجدول (اختياري)">

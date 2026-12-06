@@ -27,7 +27,7 @@
 - **students:** students, guardians, phones, student_private, terms, enrollments, applications, class_sessions, attendance (+marks), groups, schedule_pauses, feedback, notes, accounts, org_info.
 - **app:** دوال security definer: `has_perm(text)`, `my_volunteer_id()`, `is_internal()` + `begin_internal()/end_internal()` (أي أوتوماتيك يتلف فيهم)، `today()`, `notify`, `leads`, `my_committees`, `pre_request` (PostgREST hook، بيشتغل كـ anon كمان — anon محتاج usage على schema app).
 - Grants: migration 45 قفل execute عن anon/public على كل الدوال؛ المفتوح لـ anon: join_form, join_activity, my_context, report_error.
-- آخر migration: `20261207000060_family_preview.sql` (معاينة صفحة الأسرة: family_preview + family_home_data). الجديدة رقمها 61. قبلها: 59 (59: volunteers/students/meetings.delete منفصلة عن التعديل، الرقم القومي مع volunteers.view_all/edit في app.has_perm، بيانات المقابلة مع البيانات وملاحظات HR بس مخفية، meetings.own + app.can_meet، الشهادة لازم الجهة)
+- آخر migration: `20261207000060_family_preview.sql` (معاينة صفحة الأسرة: family_preview + family_home_data). الجديدة رقمها 62. (61: mail_settings.access_ids قايمة الأكسس محفوظة) قبلها: 59 (59: volunteers/students/meetings.delete منفصلة عن التعديل، الرقم القومي مع volunteers.view_all/edit في app.has_perm، بيانات المقابلة مع البيانات وملاحظات HR بس مخفية، meetings.own + app.can_meet، الشهادة لازم الجهة)
 
 ## طريقة الشغل
 1. تغيير الداتابيز = migration جديدة في `supabase/migrations/`.
