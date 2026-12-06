@@ -125,7 +125,9 @@ export function useAuth() {
 export function usePermissions() {
   const { me, isLeader } = useAuth()
   const perms = new Set<string>(me?.permissions ?? [])
-  const can = (p: Permission) => perms.has(p)
+  // the national ID is part of the volunteer's data (same as the database's app.has_perm)
+  const can = (p: Permission | 'national_id.view' | 'national_id.edit') =>
+    p === 'national_id.view' ? perms.has('national_id.view') || perms.has('volunteers.view_all') : p === 'national_id.edit' ? perms.has('national_id.edit') || perms.has('volunteers.edit') : perms.has(p)
   const viewAll = can('volunteers.view_all')
   return {
     can,

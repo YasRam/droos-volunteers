@@ -66,7 +66,7 @@ export default function VolunteerDetail() {
   const tabs: { value: Tab; label: string }[] = [
     { value: 'data', label: 'البيانات' },
     { value: 'status', label: 'الحالة واللجنة' },
-    ...(p.can('hr.view') ? [{ value: 'interview' as Tab, label: 'المقابلة' }] : []),
+    ...(p.can('hr.view') || p.can('volunteers.view_all') ? [{ value: 'interview' as Tab, label: 'المقابلة' }] : []),
     { value: 'journey', label: 'رحلة التطوع' },
     ...(seesFeedback ? [{ value: 'feedback' as Tab, label: 'الفيد باك' }] : []),
     { value: 'activities', label: 'المشاركات' },
@@ -119,12 +119,16 @@ export default function VolunteerDetail() {
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <div className="lg:col-span-2">
             {p.full ? <EditPersonal v={v} /> : <ReadPersonal v={v} />}
+            {p.can('national_id.view') && (
+              <div className="mt-4">
+                <NationalIdCard volunteerId={v.id} canEdit={p.can('national_id.edit')} />
+              </div>
+            )}
           </div>
           <div className="space-y-4">
             <VolunteerFacts v={v} />
-            {p.can('national_id.view') && <NationalIdCard volunteerId={v.id} canEdit={p.can('national_id.edit')} />}
             {p.can('accounts.password') && <TempPasswordCard volunteerId={v.id} name={v.full_name_ar} email={v.email} phone={v.whatsapp || v.phone} />}
-            {p.full && (
+            {p.can('volunteers.delete') && (
               <Button
                 variant="ghost"
                 className="w-full text-red-600"

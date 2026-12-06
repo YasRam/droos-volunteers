@@ -106,7 +106,7 @@ export default function App() {
           <Route path="reports" element={<Guard allow={p.can('stats.view')}><Reports /></Guard>} />
           <Route path="students/*" element={<Guard allow={studentsAllowed}><Students /></Guard>} />
           <Route path="mail" element={<Guard allow={p.can('mail.management')}><ManagementMail /></Guard>} />
-          <Route path="meetings" element={<Guard allow={p.can('meetings.manage') || p.leader}><Meetings /></Guard>} />
+          <Route path="meetings" element={<Guard allow={p.can('meetings.manage') || p.can('meetings.own') || p.leader}><Meetings /></Guard>} />
           <Route path="tree" element={<Guard allow={p.viewAll || p.leader}><Tree /></Guard>} />
           <Route path="data" element={<Navigate to="/admin?tab=data" replace />} />
           <Route path="certificates" element={<Navigate to="/requests?tab=certificates" replace />} />

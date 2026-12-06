@@ -43,7 +43,7 @@ export function CertificateCard({ volunteerId }: { volunteerId: string }) {
       const [frontPath, backPath] = await Promise.all([upload(front, 'front'), upload(back, 'back')])
       const { error } = await supabase
         .from('certificate_requests')
-        .insert({ volunteer_id: volunteerId, id_card_path: frontPath, id_card_back_path: backPath, purpose: purpose.trim() || null })
+        .insert({ volunteer_id: volunteerId, id_card_path: frontPath, id_card_back_path: backPath, purpose: purpose.trim() })
       if (error) throw error
     },
     onSuccess: () => {
@@ -75,8 +75,8 @@ export function CertificateCard({ volunteerId }: { volunteerId: string }) {
           )}
           <p className="mt-2 text-xs text-muted">ارفع صورة واضحة لوش البطاقة وضهرها، والإدارة هتطلع الشهادة بتفاصيل مشاركاتك. الصورة بتتحفظ في مكان خاص، والإدارة بس اللي بتشوفها.</p>
           <div className="mt-3 space-y-3">
-            <Field label="الشهادة لإيه؟ (اختياري)">
-              <Input value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="مثلاً: للجامعة" />
+            <Field label="الجهة المرسل إليها">
+              <Input value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="مثلاً: كلية الهندسة جامعة الإسكندرية" />
             </Field>
             <input ref={frontInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => setFront(e.target.files?.[0] ?? null)} />
             <input ref={backInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => setBack(e.target.files?.[0] ?? null)} />
@@ -88,7 +88,7 @@ export function CertificateCard({ volunteerId }: { volunteerId: string }) {
                 <ImageUp className="size-4" /> {back ? 'الضهر ✓' : 'ضهر البطاقة'}
               </Button>
             </div>
-            <Button className="w-full" onClick={() => send.mutate()} loading={send.isPending} disabled={!front || !back}>
+            <Button className="w-full" onClick={() => send.mutate()} loading={send.isPending} disabled={!front || !back || !purpose.trim()}>
               اطلب الشهادة
             </Button>
           </div>

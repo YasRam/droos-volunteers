@@ -66,7 +66,7 @@ function FullList() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const vols = useVolunteers()
-  const hr = useHrRows(p.can('hr.view'))
+  const hr = useHrRows(p.can('hr.view') || p.can('volunteers.view_all'))
   const lookups = useLookups()
   const wide = useWide()
   const [view, setView] = useState<'auto' | 'table' | 'cards'>('auto')
@@ -125,12 +125,12 @@ function FullList() {
       { key: 'last_month', label: 'مشاركات الشهر اللي فات', get: (v) => v.stats?.last_month ?? 0, type: 'number' },
       { key: 'total', label: 'كل المشاركات', get: (v) => v.stats?.total ?? 0, type: 'number' },
     ]
-    if (p.can('hr.view'))
+    if (p.can('hr.view') || p.can('volunteers.view_all'))
       out.push(
         { key: 'acceptance', label: 'درجة القبول', get: (v) => h(v)?.acceptance },
         { key: 'interview', label: 'تاريخ المقابلة', get: (v) => h(v)?.interview_date, type: 'date' },
         { key: 'interviewer', label: 'اللي عمل المقابلة', get: (v) => h(v)?.interviewer },
-        { key: 'hr_notes', label: 'ملاحظات HR', get: (v) => h(v)?.hr_notes },
+        ...(p.can('hr.notes') ? [{ key: 'hr_notes', label: 'ملاحظات HR', get: (v: VolunteerWithStats) => h(v)?.hr_notes }] : []),
       )
     return out
   }, [dir.data, hr.data, kindOf, p])
@@ -287,7 +287,7 @@ function FullList() {
               </h2>
               <Card className="divide-y divide-line p-0">
                 {g.rows.slice(0, shown[g.status] ?? PAGE).map((v) => (
-                  <VolunteerRow key={v.id} v={v} acceptance={p.can('hr.view') ? hr.data?.get(v.id)?.acceptance : undefined} onOpen={() => navigate(`/volunteers/${v.id}`)} />
+                  <VolunteerRow key={v.id} v={v} acceptance={p.can('hr.view') || p.can('volunteers.view_all') ? hr.data?.get(v.id)?.acceptance : undefined} onOpen={() => navigate(`/volunteers/${v.id}`)} />
                 ))}
                 {g.rows.length > (shown[g.status] ?? PAGE) && (
                   <button

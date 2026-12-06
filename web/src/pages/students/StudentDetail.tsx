@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { BellRing, CalendarX, MessageSquarePlus, Pencil, Phone, Printer } from 'lucide-react'
+import { BellRing, CalendarX, MessageSquarePlus, Pencil, Phone, Printer, Trash2 } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, Toggle } from '@/components/ui'
 import { ageFrom, cairoToday, fmtDate, fmtShort, whatsappLink } from '@/lib/data'
@@ -27,6 +27,9 @@ import { FeedbackCard } from '@/components/Feedback'
 export default function StudentDetail() {
   const { id } = useParams()
   const a = useStudentAccess()
+  const { can } = usePermissions()
+  const qc = useQueryClient()
+  const navigate = useNavigate()
   const term = useCurrentTerm()
   const terms = useTerms()
   const marks = useMarks()
@@ -94,6 +97,22 @@ export default function StudentDetail() {
             {a.flags && <Button variant="secondary" onClick={() => setModal('flag')}><BellRing className="size-4" /> استدعاء / فصل مؤقت</Button>}
             {a.flags && <Button variant="secondary" onClick={() => setModal('leave')}><CalendarX className="size-4" /> إجازة</Button>}
             <Button variant="secondary" onClick={() => setModal('note')}><MessageSquarePlus className="size-4" /> ملاحظة</Button>
+            {can('students.delete') && (
+              <Button
+                variant="ghost"
+                className="text-red-600"
+                onClick={async () => {
+                  if (!confirm(`مسح ${s.full_name} وملفه كله (الحضور والترمات والاستمارات)؟ مفيش رجوع.`)) return
+                  const { error } = await sdb().from('students').delete().eq('id', s.id)
+                  if (error) return toastError(error)
+                  toast.success('الطالب اتمسح')
+                  qc.invalidateQueries({ queryKey: ['students'] })
+                  navigate('/students')
+                }}
+              >
+                <Trash2 className="size-4" /> مسح الطالب
+              </Button>
+            )}
           </>
         }
       />

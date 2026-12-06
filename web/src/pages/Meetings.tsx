@@ -206,11 +206,14 @@ export function MeetingForm({ meeting, onClose }: { meeting: (Meeting & { attend
   const lookups = useLookups()
   const places = useList('المكان', TYPES, meeting?.meeting_type)
   const vols = useVolunteers()
-  const committees = p.can('meetings.manage') ? [...new Set(['فريق العمل', ...(lookups.data?.list('اللجنة') ?? [])])] : (me?.committees ?? [])
+  // meetings.own: the volunteer's own committees (main and sub), on top of the ones he leads
+  const mine = vols.data?.find((v) => v.id === p.volunteerId)
+  const own = p.can('meetings.own') && mine ? [mine.main_committee, mine.sub_committee].filter((c): c is string => Boolean(c)) : []
+  const committees = p.can('meetings.manage') ? [...new Set(['فريق العمل', ...(lookups.data?.list('اللجنة') ?? [])])] : [...new Set([...(me?.committees ?? []), ...own])]
   const [f, setF] = useState({
     event: meeting?.event ?? 'أجتماع',
     meeting_date: meeting?.meeting_date ?? cairoToday(),
-    committee: meeting?.committee ?? (p.can('meetings.manage') ? '' : (me?.committees?.[0] ?? '')),
+    committee: meeting?.committee ?? (p.can('meetings.manage') ? '' : (me?.committees?.[0] ?? own[0] ?? '')),
     head_id: meeting?.head_id ?? me?.volunteer_id ?? null,
     head_name: meeting?.head_name ?? '',
     head_role: meeting?.head_role ?? '',
@@ -340,7 +343,7 @@ export function MeetingForm({ meeting, onClose }: { meeting: (Meeting & { attend
           <Button className="flex-1" onClick={() => save.mutate()} loading={save.isPending}>
             حفظ
           </Button>
-          {meeting && (
+          {meeting && p.can('meetings.delete') && (
             <Button variant="secondary" className="text-red-600" loading={remove.isPending} onClick={() => confirm('مسح الاجتماع ده ومشاركات الحاضرين فيه؟') && remove.mutate()}>
               <Trash2 className="size-4" /> مسح
             </Button>

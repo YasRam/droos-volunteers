@@ -267,9 +267,10 @@ select t.ok((select attended_minicamp and status = 'خارج المتابعة' f
 begin;
 set local role authenticated;
 select t.login('vol1@test.com');
-insert into certificate_requests (volunteer_id, id_card_path) values (app.my_volunteer_id(), app.my_volunteer_id() || '/card.jpg');
+select t.fails($$insert into certificate_requests (volunteer_id, id_card_path) values (app.my_volunteer_id(), app.my_volunteer_id() || '/card.jpg')$$, 'a certificate must say who it is for');
+insert into certificate_requests (volunteer_id, id_card_path, purpose) values (app.my_volunteer_id(), app.my_volunteer_id() || '/card.jpg', 'الجامعة');
 select t.ok((select count(*) from certificate_requests) = 1, 'volunteer requests a certificate');
-select t.fails($$insert into certificate_requests (volunteer_id, id_card_path) values (gen_random_uuid(), 'x/card.jpg')$$, 'cannot request for someone else');
+select t.fails($$insert into certificate_requests (volunteer_id, id_card_path, purpose) values (gen_random_uuid(), 'x/card.jpg', 'x')$$, 'cannot request for someone else');
 select t.ok((public.participation_summary(app.my_volunteer_id()) ->> 'total')::int >= 1, 'volunteer sees own participation summary');
 select t.ok(public.participation_summary((select id from volunteer_directory limit 1)) is null or true, 'summary of others is gated');
 commit;

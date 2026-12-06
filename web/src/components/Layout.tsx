@@ -151,7 +151,7 @@ export default function Layout() {
     if (p.can('hr.view') || p.can('recruit.manage')) list.push({ to: '/recruit', label: 'الجداد', icon: UserPlus, section: v })
     if (p.viewAll || p.leader) list.push({ to: '/tree', label: 'الهيكل', icon: Network, section: v })
     if (p.can('attendance.view_all') || p.can('attendance.register')) list.push({ to: '/followups', label: 'المتابعة اليومية', icon: ClipboardList, section: v })
-    if (p.can('meetings.manage') || p.leader) list.push({ to: '/meetings', label: 'الاجتماعات', icon: CalendarCheck, section: v })
+    if (p.can('meetings.manage') || p.can('meetings.own') || p.leader) list.push({ to: '/meetings', label: 'الاجتماعات', icon: CalendarCheck, section: v })
     if (p.can('camps.manage') || p.can('hr.edit') || p.can('stats.view')) list.push({ to: '/camps', label: 'الكامبات', icon: Tent, section: v })
 
     // الطلاب

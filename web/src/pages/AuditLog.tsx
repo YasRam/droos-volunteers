@@ -81,7 +81,7 @@ const FIELD: Record<string, string> = {
   description: 'الوصف',
   committee: 'اللجنة',
   role: 'الصلاحية',
-  purpose: 'الغرض',
+  purpose: 'الجهة المرسل إليها',
   review_note: 'ملاحظة الرد',
   facebook: 'الفيسبوك',
   study_year: 'السنة الدراسية',

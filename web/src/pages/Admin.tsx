@@ -1,7 +1,7 @@
 import OrgInfoEditor from '@/components/OrgInfoEditor'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ArrowDown, ArrowUp, Check, CircleAlert, CircleCheck, Download, Eye, Upload, EyeOff, HardDrive, Link2, Lock, MessageCircle, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, GripVertical, CircleAlert, CircleCheck, Download, Eye, Upload, EyeOff, HardDrive, Link2, Lock, MessageCircle, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Spinner, Tabs } from '@/components/ui'
@@ -146,10 +146,12 @@ function Lists() {
     return [...new Set([...saved, ...DEFAULT_ORDER, ...(q.data ?? []).map((r) => r.list)])]
   }, [q.data, savedOrder.data])
   // The order of the lists themselves: the important ones on top
-  const moveList = async (i: number, dir: -1 | 1) => {
+  const [draggedList, setDraggedList] = useState<number | null>(null)
+  const moveListTo = async (from: number, to: number) => {
+    if (from === to) return
     const order = [...listNames]
-    const [x] = order.splice(i, 1)
-    order.splice(i + dir, 0, x)
+    const [x] = order.splice(from, 1)
+    order.splice(to, 0, x)
     const { error } = await supabase.from('app_settings').upsert({ key: 'lists_order', value: JSON.stringify(order) })
     if (error) return toastError(error)
     qc.invalidateQueries({ queryKey: ['setting', 'lists_order'] })
@@ -210,15 +212,19 @@ function Lists() {
       <Card className="h-fit p-2">
         <div className="flex gap-1.5 overflow-x-auto lg:flex-col">
           {listNames.map((n, li) => (
-            <div key={n} className="group flex shrink-0 items-center gap-0.5">
-            <div className="hidden flex-col lg:flex">
-              <button onClick={() => moveList(li, -1)} disabled={li === 0} className="text-muted disabled:opacity-20" aria-label={`لفوق: ${n}`} title="القايمة دي لفوق">
-                <ArrowUp className="size-3.5" />
-              </button>
-              <button onClick={() => moveList(li, 1)} disabled={li === listNames.length - 1} className="text-muted disabled:opacity-20" aria-label={`لتحت: ${n}`} title="القايمة دي لتحت">
-                <ArrowDown className="size-3.5" />
-              </button>
-            </div>
+            <div
+              key={n}
+              draggable
+              onDragStart={() => setDraggedList(li)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={() => {
+                if (draggedList !== null) moveListTo(draggedList, li)
+                setDraggedList(null)
+              }}
+              title="اسحبها لفوق أو لتحت عشان ترتبها"
+              className={clsx('group flex shrink-0 cursor-grab items-center gap-1', draggedList === li && 'opacity-40')}
+            >
+            <GripVertical className="hidden size-4 shrink-0 text-muted lg:block" />
             <button
               onClick={() => {
                 setPicked(n)
@@ -243,7 +249,7 @@ function Lists() {
         <Card>
           <p className="font-bold">{current}</p>
           <p className="text-xs text-muted">{LIST_HINT[current] ?? 'قيم بتظهر في الاختيارات.'}</p>
-          <p className="mt-1 text-xs text-muted">رتّب القيم بالأسهم أو اسحبها بالماوس: الأهم فوق بيظهر الأول في الاختيارات. ترتيب القوايم نفسها بالأسهم اللي جنب أساميها.</p>
+          <p className="mt-1 text-xs text-muted">رتّب القيم بالأسهم أو اسحبها بالماوس: الأهم فوق بيظهر الأول في الاختيارات. ترتيب القوايم نفسها: اسحب اسم القايمة لفوق أو لتحت.</p>
           {current !== 'نوع الحدث' && (
             <div className="mt-3 flex flex-wrap items-end gap-2">
               <div className="min-w-48 flex-1">
