@@ -11,7 +11,7 @@ import { toastError } from '@/lib/errors'
 import {
   ENROLLMENT_TONE,
   sdb,
-  useCurrentTerm,
+  useCurrentTerm, useTerms,
   useMarks,
   type ClassSession,
   type Enrollment,
@@ -28,6 +28,7 @@ export default function StudentDetail() {
   const { id } = useParams()
   const a = useStudentAccess()
   const term = useCurrentTerm()
+  const terms = useTerms()
   const marks = useMarks()
   const [modal, setModal] = useState<null | 'flag' | 'leave' | 'note'>(null)
 
@@ -70,7 +71,7 @@ export default function StudentDetail() {
   const current = enrollments.find((e) => e.term_id === term.data?.id) ?? null
   const counting = new Set((marks.data ?? []).filter((m) => m.counts_absence).map((m) => m.code))
   const absences = attendance.filter((x) => counting.has(x.mark) && x.session.takes_attendance && x.session.status !== 'اتلغت' && term.data && x.session.on_date >= term.data.starts_on && x.session.on_date <= term.data.ends_on).length
-  const present = attendance.filter((x) => (marks.data ?? []).find((m) => m.code === x.mark)?.is_present).length
+  const present = attendance.filter((x) => term.data && x.session.on_date >= term.data.starts_on && x.session.on_date <= term.data.ends_on && (marks.data ?? []).find((m) => m.code === x.mark)?.is_present).length
   const openFlags = flags.filter((f) => !f.lifted_at)
 
   return (
@@ -119,7 +120,7 @@ export default function StudentDetail() {
         <Card className="space-y-2">
           <h2 className="font-bold">الحضور</h2>
           <div className="flex gap-4 text-sm">
-            <span>حضر: <b>{present}</b></span>
+            <span>حضر الترم ده: <b>{present}</b></span>
             <span className={clsx(absences >= 3 && 'font-bold text-orange-700')}>غياب الترم: <b>{absences}</b></span>
           </div>
           {!attendance.length ? (
@@ -172,12 +173,27 @@ export default function StudentDetail() {
           ))}
         </Card>
 
-        {enrollments.length > 1 && (
+        {enrollments.length > 0 && (
           <Card className="space-y-2">
-            <h2 className="font-bold">الترمات اللي فاتت</h2>
-            {enrollments.filter((e) => e.term_id !== term.data?.id).map((e) => (
-              <p key={e.id} className="text-sm">{e.term.name} · {e.grade} · {e.status}</p>
-            ))}
+            <h2 className="font-bold">الترمات</h2>
+            <p className="text-xs text-muted">كل ترم بيتحسب لوحده: الغياب ده جوه مواعيد الترم بس.</p>
+            {[...enrollments]
+              .map((e) => ({ e, t: (terms.data ?? []).find((x) => x.id === e.term_id) }))
+              .sort((x, y) => (y.t?.starts_on ?? '').localeCompare(x.t?.starts_on ?? ''))
+              .map(({ e, t }) => {
+                const inTerm = attendance.filter((x) => t && x.session.on_date >= t.starts_on && x.session.on_date <= t.ends_on)
+                const abs = inTerm.filter((x) => counting.has(x.mark) && x.session.takes_attendance && x.session.status !== 'اتلغت').length
+                const pres = inTerm.filter((x) => (marks.data ?? []).find((m) => m.code === x.mark)?.is_present).length
+                return (
+                  <div key={e.id} className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="font-semibold">{e.term.name}</span>
+                    {t?.is_current && <Badge tone="green">الحالي</Badge>}
+                    <span>{e.grade}</span>
+                    <Badge tone={ENROLLMENT_TONE[e.status]}>{e.status}</Badge>
+                    <span className="text-xs text-muted">حضر {pres} · غاب {abs}</span>
+                  </div>
+                )
+              })}
           </Card>
         )}
 

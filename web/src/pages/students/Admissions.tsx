@@ -33,6 +33,7 @@ export default function Admissions() {
   const [search, setSearch] = useState('')
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [newTerm, setNewTerm] = useState(false)
+  const [manage, setManage] = useState(false)
 
   const q = useQuery({
     queryKey: ['students', 'applications', term?.id],
@@ -79,6 +80,7 @@ export default function Admissions() {
             <>
               <Link to="/students/new"><Button><Plus className="size-4" /> طالب جديد</Button></Link>
               <Button variant="secondary" onClick={() => setNewTerm(true)}>ترم جديد</Button>
+              <Button variant="secondary" onClick={() => setManage(true)}>الترمات ونقل الطلاب</Button>
             </>
           )
         }
@@ -127,6 +129,7 @@ export default function Admissions() {
         </>
       )}
       {newTerm && <NewTerm onClose={() => setNewTerm(false)} />}
+      {manage && <ManageTerms onClose={() => setManage(false)} />}
     </>
   )
 }
@@ -214,6 +217,99 @@ function NewTerm({ onClose }: { onClose: () => void }) {
         </label>
         <p className="text-xs text-muted">الترمات اللي فاتت بتفضل محفوظة ببياناتها وحضورها.</p>
         <Button onClick={() => save.mutate()} loading={save.isPending}>حفظ</Button>
+      </div>
+    </Modal>
+  )
+}
+
+/** All terms: pick the current one any time, fix dates, and move the students of one term into another. */
+function ManageTerms({ onClose }: { onClose: () => void }) {
+  const qc = useQueryClient()
+  const terms = useTerms()
+  const list = [...(terms.data ?? [])].sort((x, y) => y.starts_on.localeCompare(x.starts_on))
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [promote, setPromote] = useState(true)
+  const [editing, setEditing] = useState<{ id: string; name: string; starts_on: string; ends_on: string } | null>(null)
+  const refresh = () => qc.invalidateQueries({ queryKey: ['students'] })
+  const current = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await sdb().rpc('set_current_term', { p_term: id })
+      if (error) throw error
+    },
+    onSuccess: () => { toast.success('الترم الحالي اتغير'); refresh() },
+    onError: toastError,
+  })
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!editing!.name.trim() || editing!.ends_on <= editing!.starts_on) throw { message: 'اكتب الاسم، والنهاية بعد البداية' }
+      const { error } = await sdb().from('terms').update({ name: editing!.name.trim(), starts_on: editing!.starts_on, ends_on: editing!.ends_on }).eq('id', editing!.id)
+      if (error) throw error
+    },
+    onSuccess: () => { toast.success('اتحفظ'); setEditing(null); refresh() },
+    onError: toastError,
+  })
+  const copy = useMutation({
+    mutationFn: async () => {
+      if (!from || !to) throw { message: 'اختار الترمين' }
+      const { data, error } = await sdb().rpc('copy_term', { p_from: from, p_to: to, p_promote: promote })
+      if (error) throw error
+      return data as { copied: number; already: number; blacklisted: number; finished: number }
+    },
+    onSuccess: (r) => {
+      toast.success(
+        [`اتنقل ${r.copied} طالب`, r.already ? `${r.already} كانوا موجودين` : '', r.blacklisted ? `${r.blacklisted} بلاك ليست مااتنقلوش` : '', r.finished ? `${r.finished} خلّصوا آخر سنة` : '']
+          .filter(Boolean)
+          .join(' · '),
+      )
+      refresh()
+    },
+    onError: toastError,
+  })
+  const opts = list.map((t) => ({ value: t.id, label: t.name }))
+  return (
+    <Modal open onClose={onClose} title="الترمات ونقل الطلاب">
+      <div className="space-y-4">
+        <div className="divide-y divide-line rounded-xl ring-1 ring-line">
+          {list.map((t) =>
+            editing?.id === t.id ? (
+              <div key={t.id} className="space-y-2 p-3">
+                <Input value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} aria-label="اسم الترم" />
+                <div className="grid grid-cols-2 gap-2">
+                  <Input type="date" value={editing.starts_on} onChange={(e) => setEditing({ ...editing, starts_on: e.target.value })} aria-label="من" />
+                  <Input type="date" value={editing.ends_on} onChange={(e) => setEditing({ ...editing, ends_on: e.target.value })} aria-label="لحد" />
+                </div>
+                <div className="flex gap-2">
+                  <Button size="sm" onClick={() => save.mutate()} loading={save.isPending}>حفظ</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>إلغاء</Button>
+                </div>
+              </div>
+            ) : (
+              <div key={t.id} className="flex flex-wrap items-center gap-2 p-3 text-sm">
+                <span className="font-semibold">{t.name}</span>
+                <span className="text-xs text-muted">{fmtShort(t.starts_on)} ← {fmtShort(t.ends_on)}</span>
+                {t.is_current && <Badge tone="green">الحالي</Badge>}
+                <span className="flex-1" />
+                {!t.is_current && <Button size="sm" variant="secondary" loading={current.isPending} onClick={() => current.mutate(t.id)}>خليه الحالي</Button>}
+                <Button size="sm" variant="ghost" onClick={() => setEditing({ id: t.id, name: t.name, starts_on: t.starts_on, ends_on: t.ends_on })}>تعديل</Button>
+              </div>
+            ),
+          )}
+        </div>
+        <div className="space-y-2 rounded-xl bg-surface p-3">
+          <p className="font-bold">انقل الطلاب لترم تاني</p>
+          <p className="text-xs text-muted">
+            الطلاب «نشط» و«تحذير» بيتقيّدوا في الترم التاني بغياب من الأول. حضورهم وغيابهم القديم بيفضل في ملفهم، بس مش بيتحسب عليهم في الترم الجديد. المفصول والمنقطع والمتنقل مش بيتنقلوا، واللي «بلاك ليست» مش بيتنقل لحد ما يتشال منها.
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Field label="من ترم"><Select value={from} onChange={(e) => setFrom(e.target.value)} placeholder="اختار..." options={opts} /></Field>
+            <Field label="لترم"><Select value={to} onChange={(e) => setTo(e.target.value)} placeholder="اختار..." options={opts.filter((o) => o.value !== from)} /></Field>
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={promote} onChange={(e) => setPromote(e.target.checked)} /> كل طالب ينتقل للسنة اللي بعدها (1 ب يبقى 2 ب). اللي في آخر سنة مش بيتنقل.
+          </label>
+          <Button onClick={() => copy.mutate()} loading={copy.isPending} disabled={!from || !to}>انقل الطلاب</Button>
+        </div>
       </div>
     </Modal>
   )
