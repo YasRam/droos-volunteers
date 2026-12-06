@@ -51,9 +51,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
-        with:
-          version: latest
+      # straight from the release download (not the GitHub API, which rate-limits the runners)
+      - name: Install the Supabase CLI
+        run: |
+          for i in 1 2 3; do
+            curl -fsSL https://github.com/supabase/cli/releases/latest/download/supabase_linux_amd64.tar.gz | sudo tar -xz -C /usr/local/bin supabase && break
+            sleep 10
+          done
+          supabase --version
       - name: Start a local Supabase with every migration
         run: supabase start -x studio,imgproxy,mailpit,edge-runtime,logflare,vector,supavisor,postgres-meta
       - name: Keys of the local Supabase
