@@ -2,7 +2,9 @@ import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Check, Download, FileSpreadsheet, Upload } from 'lucide-react'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { Button, Card, Spinner, Tabs } from '@/components/ui'
+import { Button, Card, Select, Spinner, Tabs } from '@/components/ui'
+import { downloadStudents } from '@/lib/studentExport'
+import { useCurrentTerm, useGrades } from '@/lib/students'
 import { usePermissions } from '@/lib/auth'
 import { cairoToday } from '@/lib/data'
 import { downloadProblems, downloadTemplate, exportAll, importColumns, readImport, type ImportKind, type ImportRead, type ParsedRow } from '@/lib/excel'
@@ -17,6 +19,7 @@ export function DataSection() {
   return (
     <div className="space-y-4">
       {can('data.export') && <ExportCard />}
+      {can('data.export') && can('students.view_all') && <StudentExportCard />}
       {(can('data.import') || (can('students.edit') && can('students.view_sensitive'))) && <ImportCard />}
     </div>
   )
@@ -49,6 +52,45 @@ function ExportCard() {
       </div>
       <p className="mt-3 flex items-center gap-1.5 text-xs text-amber-700">
         <AlertTriangle className="size-3.5" /> الملف فيه بيانات شخصية. متبعتهوش لحد ومتسيبهوش على جهاز مش بتاعك.
+      </p>
+    </Card>
+  )
+}
+
+/** The students of the current term with their attendance (moved here from the students page: only who may export). */
+function StudentExportCard() {
+  const term = useCurrentTerm()
+  const grades = useGrades()
+  const [grade, setGrade] = useState('')
+  const [busy, setBusy] = useState(false)
+  const run = async () => {
+    setBusy(true)
+    try {
+      const n = await downloadStudents(term.data!, grade || undefined)
+      toast.success(`اتنزّل ${n} طالب`)
+    } catch (e) {
+      toastError(e)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center gap-3">
+        <FileSpreadsheet className="size-8 text-emerald-600" />
+        <div className="min-w-0 flex-1">
+          <p className="font-bold">تنزيل الطلاب</p>
+          <p className="text-sm text-muted">{term.data ? `طلاب ${term.data.name} وحضورهم، كلهم أو سنة واحدة.` : 'مفيش ترم حالي.'}</p>
+        </div>
+        <div className="w-32">
+          <Select value={grade} onChange={(e) => setGrade(e.target.value)} placeholder="كل السنين" options={grades.data ?? []} aria-label="السنة" />
+        </div>
+        <Button onClick={run} loading={busy} disabled={!term.data}>
+          <Download className="size-4" /> تنزيل Excel
+        </Button>
+      </div>
+      <p className="mt-3 flex items-center gap-1.5 text-xs text-amber-700">
+        <AlertTriangle className="size-3.5" /> الملف فيه بيانات الطلاب وأسرهم. متبعتهوش لحد ومتسيبهوش على جهاز مش بتاعك.
       </p>
     </Card>
   )

@@ -1,14 +1,12 @@
 import clsx from 'clsx'
-import { Download, Filter, Plus, Search } from 'lucide-react'
-import { toast } from 'sonner'
-import { toastError } from '@/lib/errors'
-import { downloadStudents } from '@/lib/studentExport'
+import { Filter, Plus, Search } from 'lucide-react'
+import { applyConds, ColumnFilters, type Cond, type FilterCol } from '@/components/ColumnFilters'
 import { lazy, useMemo, useState } from 'react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { Badge, Button, Card, Empty, Field, Input, PageHeader, Select, Spinner } from '@/components/ui'
 import { usePermissions } from '@/lib/auth'
 import { ageFrom } from '@/lib/data'
-import { ENROLLMENT_STATUSES, ENROLLMENT_TONE, useCurrentTerm, useGrades, useGroups, useStudents } from '@/lib/students'
+import { all as allRows, ENROLLMENT_STATUSES, ENROLLMENT_TONE, useCurrentTerm, useGrades, useGroups, useStudents, type StudentRow } from '@/lib/students'
 import { useQuery } from '@tanstack/react-query'
 import { sdb } from '@/lib/students'
 
@@ -83,11 +81,89 @@ function StudentList() {
   })
   const [search, setSearch] = useState('')
   const [filters, setFilters] = useState<Filters>(EMPTY)
-  const [exporting, setExporting] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
+  const [conds, setConds] = useState<Cond[]>([])
+  // the rest of each student's file, loaded when the filters open
+  const extra = useQuery({
+    queryKey: ['students', 'filter-extra', term.data?.id, a.sensitive, a.contacts],
+    enabled: showFilters,
+    queryFn: async () => {
+      type Row = Record<string, unknown>
+      const [guardians, apps, priv, phones] = await Promise.all([
+        a.contacts || a.sensitive ? allRows<Row[]>(() => sdb().from('guardians').select('id, full_name, relation, phone, job')) : Promise.resolve([] as Row[]),
+        term.data ? allRows<Row[]>(() => sdb().from('applications').select('student_id, grade, status, papers, carnet_given, is_new, notes').eq('term_id', term.data!.id)) : Promise.resolve([] as Row[]),
+        a.sensitive ? allRows<Row[]>(() => sdb().from('student_private').select('*')) : Promise.resolve([] as Row[]),
+        a.contacts || a.sensitive ? allRows<Row[]>(() => sdb().from('phones').select('student_id, number')) : Promise.resolve([] as Row[]),
+      ])
+      const phoneOf = new Map<string, string[]>()
+      for (const p of phones) phoneOf.set(String(p.student_id), [...(phoneOf.get(String(p.student_id)) ?? []), String(p.number)])
+      return {
+        guardian: new Map(guardians.map((g) => [String(g.id), g])),
+        app: new Map(apps.map((x) => [String(x.student_id), x])),
+        priv: new Map(priv.map((x) => [String(x.student_id), x])),
+        phones: phoneOf,
+      }
+    },
+  })
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'name', desc: false })
   const gradeOrder = useMemo(() => new Map((grades.data ?? []).map((g, i) => [g, i])), [grades.data])
-  const active = Object.values(filters).filter(Boolean).length
+  const active = Object.values(filters).filter(Boolean).length + conds.length
+  const groupOf = useMemo(() => {
+    const name = new Map((groups.data ?? []).map((g) => [g.id, g.name]))
+    const out = new Map<string, string[]>()
+    for (const m of members.data ?? []) out.set(m.student_id, [...(out.get(m.student_id) ?? []), name.get(m.group_id) ?? ''])
+    return out
+  }, [groups.data, members.data])
+  const cols = useMemo<FilterCol<StudentRow>[]>(() => {
+    const e = extra.data
+    const g = (r: StudentRow, k: string) => (r.guardian_id ? e?.guardian.get(r.guardian_id)?.[k] : null)
+    const ap = (r: StudentRow, k: string) => e?.app.get(r.id)?.[k]
+    const pv = (r: StudentRow, k: string) => e?.priv.get(r.id)?.[k]
+    const out: FilterCol<StudentRow>[] = [
+      { key: 'name', label: 'الاسم', get: (r) => r.full_name },
+      { key: 'grade', label: 'السنة', get: (r) => r.enrollment?.grade },
+      { key: 'status', label: 'الحالة في الترم', get: (r) => r.enrollment?.status ?? 'مش مقيد' },
+      { key: 'status_note', label: 'سبب الحالة', get: (r) => r.enrollment?.status_note },
+      { key: 'gender', label: 'النوع', get: (r) => r.gender },
+      { key: 'birth', label: 'تاريخ الميلاد', get: (r) => r.birth_date, type: 'date' },
+      { key: 'age', label: 'السن', get: (r) => ageFrom(r.birth_date), type: 'number' },
+      { key: 'school', label: 'المدرسة', get: (r) => r.school },
+      { key: 'shift', label: 'الفترة', get: (r) => r.school_shift },
+      { key: 'carnet', label: 'رقم الكارنيه', get: (r) => r.carnet_no },
+      { key: 'absences', label: 'غياب الترم', get: (r) => r.absences, type: 'number' },
+      { key: 'group', label: 'المجموعة', get: (r) => groupOf.get(r.id) },
+      { key: 'notes', label: 'ملاحظات', get: (r) => r.notes },
+      { key: 'created', label: 'اتسجل يوم', get: (r) => r.created_at, type: 'date' },
+      { key: 'app_grade', label: 'الاستمارة: السنة', get: (r) => ap(r, 'grade') },
+      { key: 'app_status', label: 'الاستمارة: الحالة', get: (r) => ap(r, 'status') },
+      { key: 'papers', label: 'الاستمارة: الورق', get: (r) => ap(r, 'papers') },
+      { key: 'carnet_given', label: 'استلم الكارنيه', get: (r) => ap(r, 'carnet_given'), type: 'yesno' },
+      { key: 'is_new', label: 'طالب جديد', get: (r) => ap(r, 'is_new'), type: 'yesno' },
+      { key: 'app_notes', label: 'الاستمارة: ملاحظات', get: (r) => ap(r, 'notes') },
+    ]
+    if (a.contacts || a.sensitive)
+      out.push(
+        { key: 'g_name', label: 'ولي الأمر', get: (r) => g(r, 'full_name') },
+        { key: 'g_relation', label: 'صلة ولي الأمر', get: (r) => g(r, 'relation') },
+        { key: 'g_phone', label: 'تليفون ولي الأمر', get: (r) => g(r, 'phone') },
+        { key: 'g_job', label: 'شغل ولي الأمر', get: (r) => g(r, 'job') },
+        { key: 'phones', label: 'تليفونات الطالب', get: (r) => e?.phones.get(r.id) },
+      )
+    if (a.sensitive)
+      out.push(
+        { key: 'address', label: 'العنوان', get: (r) => pv(r, 'address') },
+        { key: 'father', label: 'اسم الأب', get: (r) => pv(r, 'father_name') },
+        { key: 'father_job', label: 'شغل الأب', get: (r) => pv(r, 'father_job') },
+        { key: 'mother', label: 'اسم الأم', get: (r) => pv(r, 'mother_name') },
+        { key: 'mother_job', label: 'شغل الأم', get: (r) => pv(r, 'mother_job') },
+        { key: 'household', label: 'عدد أفراد البيت', get: (r) => pv(r, 'household_size'), type: 'number' },
+        { key: 'income', label: 'الدخل', get: (r) => pv(r, 'family_income') },
+        { key: 'support', label: 'الدعم اللي بياخدوه', get: (r) => pv(r, 'family_support') },
+        { key: 'health', label: 'ملاحظات صحية', get: (r) => pv(r, 'health_notes') },
+        { key: 'important', label: 'ملاحظات مهمة', get: (r) => pv(r, 'important_notes') },
+      )
+    return out
+  }, [extra.data, groupOf, a.contacts, a.sensitive])
 
   const rows = useMemo(() => {
     const s = search.trim()
@@ -113,13 +189,13 @@ function StudentList() {
         default: return r.full_name
       }
     }
-    const list = filtered
+    const list = applyConds(filtered, cols, conds)
     return [...list].sort((x, y) => {
       const a1 = val(x), b1 = val(y)
       const c = typeof a1 === 'number' && typeof b1 === 'number' ? a1 - b1 : String(a1).localeCompare(String(b1), 'ar')
       return (sort.desc ? -c : c) || x.full_name.localeCompare(y.full_name, 'ar')
     })
-  }, [students.data, members.data, search, filters, sort, gradeOrder])
+  }, [students.data, members.data, search, filters, sort, gradeOrder, cols, conds])
   const head = (key: SortKey, label: string, cls = '') => (
     <th className={clsx('p-2 text-start', cls)}>
       <button type="button" className="font-semibold hover:text-ink" onClick={() => setSort((x) => ({ key, desc: x.key === key ? !x.desc : key === 'absences' }))}>
@@ -140,28 +216,8 @@ function StudentList() {
             : undefined
         }
         actions={
-          (a.edit || a.all) && (
+          a.edit && (
             <div className="flex flex-wrap gap-2">
-              {term.data && (
-                <Button
-                  variant="secondary"
-                  loading={exporting}
-                  title={filters.grade ? `طلاب ${filters.grade} وحضورهم` : 'كل طلاب الترم وحضورهم'}
-                  onClick={async () => {
-                    setExporting(true)
-                    try {
-                      const n = await downloadStudents(term.data!, filters.grade || undefined)
-                      toast.success(`اتنزّل ${n} طالب`)
-                    } catch (e) {
-                      toastError(e)
-                    } finally {
-                      setExporting(false)
-                    }
-                  }}
-                >
-                  <Download className="size-4" /> نزّل Excel
-                </Button>
-              )}
               {a.edit && (
                 <Button onClick={() => navigate('/students/new')}>
                   <Plus className="size-4" /> طالب جديد
@@ -207,12 +263,13 @@ function StudentList() {
             <Input type="number" min={0} value={filters.minAbsences} onChange={(e) => set('minAbsences', e.target.value)} />
           </Field>
           {active > 0 && (
-            <Button variant="ghost" onClick={() => setFilters(EMPTY)}>
+            <Button variant="ghost" onClick={() => { setFilters(EMPTY); setConds([]) }}>
               امسح الفلاتر
             </Button>
           )}
         </Card>
       )}
+      {showFilters && <ColumnFilters cols={cols} rows={students.data ?? []} conds={conds} onChange={setConds} />}
       {students.isLoading ? (
         <Spinner />
       ) : !rows.length ? (

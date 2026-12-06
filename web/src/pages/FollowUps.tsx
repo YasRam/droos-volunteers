@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ChevronDown, Pencil, Search, Trash2, Users } from 'lucide-react'
+import { ChevronDown, Filter, Pencil, Search, Trash2, Users } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { MeetingForm } from './Meetings'
 import { useMemo, useState } from 'react'
@@ -9,6 +9,7 @@ import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import ActivityFields, { activitySchema, checkActivity, contentOn, eventForm, toActivityPayload, type ActivityValues } from '@/components/ActivityFields'
 import { VolunteerName } from '@/components/VolunteerLink'
+import { applyConds, ColumnFilters, type Cond, type FilterCol } from '@/components/ColumnFilters'
 import { Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, RequestBadge, Select, Spinner, Tabs } from '@/components/ui'
 import { usePermissions } from '@/lib/auth'
 import { addDays, cairoToday, fmtDate, fmtShort, useAllValues, useDirectory, useLookups } from '@/lib/data'
@@ -40,6 +41,8 @@ export default function FollowUps() {
   const [event, setEvent] = useState('')
   const [status, setStatus] = useState('')
   const [grade, setGrade] = useState('')
+  const [conds, setConds] = useState<Cond[]>([])
+  const [more, setMore] = useState(false)
   const events = useAllValues('الحدث')
   const [search, setSearch] = useState('')
   const [editing, setEditing] = useState<Participation | null>(null)
@@ -80,25 +83,45 @@ export default function FollowUps() {
   })
   const emptyMeetings = useMemo(() => {
     const used = new Set((q.data ?? []).map((r) => r.meeting_id).filter(Boolean))
-    return status || grade ? [] : (meetings.data ?? []).filter((m) => !used.has(m.id))
-  }, [meetings.data, q.data, status, grade])
+    return status || grade || conds.length ? [] : (meetings.data ?? []).filter((m) => !used.has(m.id))
+  }, [meetings.data, q.data, status, grade, conds.length])
   const names = useMemo(() => new Map((dir.data ?? []).map((v) => [v.id, v.full_name_ar])), [dir.data])
+  const cols = useMemo<FilterCol<Participation>[]>(
+    () => [
+      { key: 'name', label: 'المتطوع', get: (r) => names.get(r.volunteer_id) },
+      { key: 'date', label: 'التاريخ', get: (r) => r.activity_date, type: 'date' },
+      { key: 'event', label: 'الحدث', get: (r) => r.event },
+      { key: 'subject', label: 'النوع / المادة', get: (r) => r.subject },
+      { key: 'grade', label: 'السنة', get: (r) => r.grade },
+      { key: 'place', label: 'المكان', get: (r) => r.place },
+      { key: 'beneficiaries', label: 'العدد (طلاب / مكالمات)', get: (r) => r.beneficiaries, type: 'number' },
+      { key: 'minutes', label: 'المدة بالدقايق', get: (r) => r.duration_minutes, type: 'number' },
+      { key: 'notes', label: 'الملاحظات', get: (r) => r.notes },
+      { key: 'status', label: 'الحالة', get: (r) => ({ accepted: 'مقبول', pending: 'مستني موافقة', rejected: 'مرفوض' })[r.status] },
+      { key: 'group', label: 'نشاط جماعي', get: (r) => Boolean(r.meeting_id), type: 'yesno' },
+      { key: 'content', label: 'معاها تحضير محتوى', get: (r) => Boolean(r.content_on), type: 'yesno' },
+      { key: 'created_by', label: 'سجّلها', get: (r) => r.created_by },
+      { key: 'created_at', label: 'اتسجلت يوم', get: (r) => r.created_at, type: 'date' },
+    ],
+    [names],
+  )
+  const rowsOf = useMemo(() => applyConds(q.data ?? [], cols, conds), [q.data, cols, conds])
 
   const people = useMemo(() => {
     const m = new Map<string, Participation[]>()
-    for (const r of q.data ?? []) m.set(r.volunteer_id, [...(m.get(r.volunteer_id) ?? []), r])
+    for (const r of rowsOf) m.set(r.volunteer_id, [...(m.get(r.volunteer_id) ?? []), r])
     const s = search.trim()
     return [...m.entries()]
       .map(([id, rows]) => ({ id, name: names.get(id) ?? '—', rows, days: new Set(rows.filter((r) => r.status === 'accepted').map((r) => r.activity_date)).size }))
       .filter((x) => !s || x.name.includes(s))
       .sort((a, b) => b.rows.length - a.rows.length || a.name.localeCompare(b.name, 'ar'))
-  }, [q.data, names, search])
+  }, [rowsOf, names, search])
 
-  const total = q.data?.length ?? 0
+  const total = rowsOf.length
   // Meetings and family days: one line each, with how many attended
   const groups = useMemo(() => {
     const m = new Map<string, { id: string; date: string; event: string; subject: string; count: number }>()
-    for (const r of q.data ?? []) {
+    for (const r of rowsOf) {
       if (!r.meeting_id) continue
       const g = m.get(r.meeting_id) ?? { id: r.meeting_id, date: r.activity_date, event: r.event, subject: r.notes ?? r.subject ?? '', count: 0 }
       g.count++
@@ -106,7 +129,7 @@ export default function FollowUps() {
     }
     for (const e of emptyMeetings) m.set(e.id, { id: e.id, date: e.meeting_date, event: e.event, subject: e.committee, count: 0 })
     return [...m.values()].sort((a, b) => b.date.localeCompare(a.date))
-  }, [q.data, emptyMeetings])
+  }, [rowsOf, emptyMeetings])
   return (
     <>
       <PageHeader
@@ -143,15 +166,19 @@ export default function FollowUps() {
             ]}
           />
         </Field>
-        <div className="col-span-2 lg:col-span-1">
+        <div className="col-span-2 flex items-end gap-2 lg:col-span-1">
           <Field label="اسم">
             <div className="relative">
               <Search className="absolute start-3 top-2.5 size-5 text-muted" />
               <Input value={search} onChange={(e) => setSearch(e.target.value)} className="ps-10" />
             </div>
           </Field>
+          <Button variant={conds.length ? 'primary' : 'secondary'} onClick={() => setMore((x) => !x)} title="فلتر بأي عمود" aria-label="فلتر بأي عمود">
+            <Filter className="size-4" />{conds.length ? ` ${conds.length}` : ''}
+          </Button>
         </div>
       </Card>
+      {more && <ColumnFilters cols={cols} rows={q.data ?? []} conds={conds} onChange={setConds} />}
       {groups.length > 0 && (
         <Card className="mb-4 p-0">
           <p className="border-b border-line px-4 py-2 text-sm font-bold">الأنشطة الجماعية في الفترة دي</p>
@@ -178,7 +205,7 @@ export default function FollowUps() {
         ]}
       />
       {view === 'day' && !q.isLoading ? (
-        <ByDay rows={(q.data ?? []).filter((r) => !search.trim() || (names.get(r.volunteer_id) ?? '').includes(search.trim()))} names={names} onEdit={setEditing} empty={search.trim() ? [] : emptyMeetings} />
+        <ByDay rows={rowsOf.filter((r) => !search.trim() || (names.get(r.volunteer_id) ?? '').includes(search.trim()))} names={names} onEdit={setEditing} empty={search.trim() ? [] : emptyMeetings} />
       ) : q.isLoading ? (
         <Spinner />
       ) : !people.length ? (

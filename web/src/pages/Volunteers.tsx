@@ -15,6 +15,7 @@ import { type VolunteerHr, type VolunteerStatus } from '@/lib/types'
 import { ContactLinks, VolunteerName } from '@/components/VolunteerLink'
 import { PersonalFields, personalSchema, toPersonalPayload, type PersonalValues } from './MyProfile'
 import { JOB_KINDS, useJobs } from '@/lib/jobs'
+import { applyConds, ColumnFilters, type Cond, type FilterCol } from '@/components/ColumnFilters'
 
 /** Cards on the phone view load a page at a time per status. */
 const PAGE = 50
@@ -77,7 +78,62 @@ function FullList() {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'name', dir: 1 })
   const [adding, setAdding] = useState(false)
   const [tshirts, setTshirts] = useState(false)
-  const active = Object.entries(filters).filter(([, v]) => v).length
+  const [conds, setConds] = useState<Cond[]>([])
+  const dir = useDirectory()
+  const active = Object.entries(filters).filter(([, v]) => v).length + conds.length
+  // every column of the volunteer, for «فلتر بأي عمود»
+  const cols = useMemo<FilterCol<VolunteerWithStats>[]>(() => {
+    const name = new Map((dir.data ?? []).map((v) => [v.id, v.full_name_ar]))
+    const h = (v: VolunteerWithStats) => hr.data?.get(v.id)
+    const out: FilterCol<VolunteerWithStats>[] = [
+      { key: 'name', label: 'الاسم', get: (v) => v.full_name_ar },
+      { key: 'name_en', label: 'الاسم بالإنجليزي', get: (v) => v.full_name_en },
+      { key: 'code', label: 'الكود', get: (v) => v.code },
+      { key: 'phone', label: 'التليفون', get: (v) => v.phone },
+      { key: 'whatsapp', label: 'الواتساب', get: (v) => v.whatsapp },
+      { key: 'email', label: 'الإيميل', get: (v) => v.email },
+      { key: 'facebook', label: 'فيسبوك', get: (v) => v.facebook },
+      { key: 'gender', label: 'النوع', get: (v) => v.gender },
+      { key: 'birth', label: 'تاريخ الميلاد', get: (v) => v.birth_date, type: 'date' },
+      { key: 'age', label: 'السن', get: (v) => ageFrom(v.birth_date), type: 'number' },
+      { key: 'status', label: 'الحالة', get: (v) => v.status },
+      { key: 'position', label: 'الوظيفة في النشاط', get: (v) => kindOf(v) },
+      { key: 'main', label: 'اللجنة الأساسية', get: (v) => v.main_committee },
+      { key: 'sub', label: 'اللجنة الفرعية', get: (v) => v.sub_committee },
+      { key: 'qualification', label: 'المؤهل', get: (v) => v.qualification },
+      { key: 'study_year', label: 'السنة الدراسية', get: (v) => v.study_year },
+      { key: 'job', label: 'الشغل', get: (v) => v.job },
+      { key: 'area', label: 'المنطقة', get: (v) => v.area },
+      { key: 'referral', label: 'عرفنا منين', get: (v) => v.referral_source },
+      { key: 'availability', label: 'المواعيد المناسبة', get: (v) => v.availability_notes },
+      { key: 'registered', label: 'تاريخ التسجيل', get: (v) => v.registered_at, type: 'date' },
+      { key: 'follower', label: 'المتابع', get: (v) => (v.follower_id ? name.get(v.follower_id) : null) },
+      { key: 'follow_head', label: 'هيد المتابعة', get: (v) => (v.follow_head_id ? name.get(v.follow_head_id) : null) },
+      { key: 'notes', label: 'ملاحظات المتابعة', get: (v) => [v.follow_notes_1, v.follow_notes_2, v.follow_notes_3].filter(Boolean).join(' ') },
+      { key: 'out_reason', label: 'سبب الخروج', get: (v) => v.out_reason },
+      { key: 'contacted', label: 'اتكلمنا معاه', get: (v) => v.contacted, type: 'yesno' },
+      { key: 'test', label: 'عدّى اختبار اللجنة', get: (v) => v.passed_committee_test, type: 'yesno' },
+      { key: 'group', label: 'دخل الجروب', get: (v) => v.joined_group, type: 'yesno' },
+      { key: 'tshirt', label: 'اشترى تيشيرت', get: (v) => v.bought_tshirt, type: 'yesno' },
+      { key: 'minicamp', label: 'حضر ميني كامب', get: (v) => v.attended_minicamp, type: 'yesno' },
+      { key: 'minicamp_date', label: 'تاريخ الميني كامب', get: (v) => v.minicamp_date, type: 'date' },
+      { key: 'camp', label: 'حضر كامب', get: (v) => v.attended_camp, type: 'yesno' },
+      { key: 'camp_date', label: 'تاريخ الكامب', get: (v) => v.camp_date, type: 'date' },
+      { key: 'graduation', label: 'حضر حفلة التخرج', get: (v) => v.attended_graduation, type: 'yesno' },
+      { key: 'last', label: 'آخر مشاركة', get: (v) => v.stats?.last_participation, type: 'date' },
+      { key: 'this_month', label: 'مشاركات الشهر ده', get: (v) => v.stats?.this_month ?? 0, type: 'number' },
+      { key: 'last_month', label: 'مشاركات الشهر اللي فات', get: (v) => v.stats?.last_month ?? 0, type: 'number' },
+      { key: 'total', label: 'كل المشاركات', get: (v) => v.stats?.total ?? 0, type: 'number' },
+    ]
+    if (p.can('hr.view'))
+      out.push(
+        { key: 'acceptance', label: 'درجة القبول', get: (v) => h(v)?.acceptance },
+        { key: 'interview', label: 'تاريخ المقابلة', get: (v) => h(v)?.interview_date, type: 'date' },
+        { key: 'interviewer', label: 'اللي عمل المقابلة', get: (v) => h(v)?.interviewer },
+        { key: 'hr_notes', label: 'ملاحظات HR', get: (v) => h(v)?.hr_notes },
+      )
+    return out
+  }, [dir.data, hr.data, kindOf, p])
 
   // the cards (phone view) show a page at a time per status
   const [shown, setShown] = useState<Record<string, number>>({})
@@ -99,14 +155,15 @@ function FullList() {
       if (filters.inactive && (v.status === 'خارج المتابعة' || (v.stats?.last_participation ?? '') >= month30)) return false
       return true
     })
+    const byCols = applyConds(list, cols, conds)
     const val = (v: VolunteerWithStats): string | number =>
       sort.key === 'name' ? v.full_name_ar : sort.key === 'last' ? (v.stats?.last_participation ?? '') : (v.stats?.[sort.key] ?? 0)
-    return list.sort((a, b) => {
+    return byCols.sort((a, b) => {
       const x = val(a)
       const y = val(b)
       return (typeof x === 'string' ? x.localeCompare(String(y), 'ar') : x - Number(y)) * sort.dir
     })
-  }, [vols.data, hr.data, search, filters, sort])
+  }, [vols.data, hr.data, search, filters, sort, cols, conds])
 
   const groups = useMemo(() => {
     const order: VolunteerStatus[] = ['مسئول', 'مشروع مسئول', 'مدرب', 'تحت المتابعة', 'خارج المتابعة']
@@ -196,11 +253,14 @@ function FullList() {
             جداد (اتسجلوا آخر 30 يوم)
           </label>
           {active > 0 && (
-            <Button variant="ghost" onClick={() => setFilters(EMPTY)}>
+            <Button variant="ghost" onClick={() => { setFilters(EMPTY); setConds([]) }}>
               مسح الفلاتر
             </Button>
           )}
         </Card>
+      )}
+      {showFilters && (
+        <ColumnFilters cols={cols} rows={vols.data ?? []} conds={conds} onChange={setConds} />
       )}
 
       {vols.isLoading ? (

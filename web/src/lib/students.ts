@@ -73,7 +73,7 @@ export interface StudentRow extends Student {
   absences: number
 }
 
-async function all<T>(q: () => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T> {
+export async function all<T>(q: () => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T> {
   const { data, error } = await q()
   if (error) throw error
   return data as T

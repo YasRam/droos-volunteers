@@ -153,6 +153,21 @@ test('one type under two events from the «نوع الحدث» list', async ({ p
   expect(problems, problems.join('\n')).toEqual([])
 })
 
+test('filter volunteers on any column', async ({ page }) => {
+  const problems = watch(page)
+  await login(page)
+  await page.goto('/volunteers')
+  await page.getByRole('button', { name: /^فلاتر/ }).click()
+  await page.getByRole('button', { name: 'شرط' }).click()
+  await page.getByLabel('العمود').selectOption({ label: 'التليفون' })
+  await page.getByLabel('الشرط').selectOption({ label: 'فيه' })
+  await page.getByLabel('القيمة').fill('nothing-has-this')
+  await expect(page.getByText(/^بيظهر 0 من/)).toBeVisible()
+  await page.getByRole('button', { name: 'امسح الشروط' }).click()
+  await expect(page.getByText(/^بيظهر 0 من/)).toHaveCount(0)
+  expect(problems, problems.join('\n')).toEqual([])
+})
+
 test('add a type under an event', async ({ page }) => {
   const problems = watch(page)
   await login(page)
