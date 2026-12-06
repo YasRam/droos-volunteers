@@ -116,19 +116,36 @@ async function sendToSheet(report: 'eval' | 'meetings', month: string) {
 
 /** One tap: the evaluation sheet and the meetings sheet of the chosen month. */
 function SyncAll({ month }: { month: string }) {
+  const [step, setStep] = useState('')
   const sync = useMutation({
-    mutationFn: async () => {
-      const a = await sendToSheet('eval', month)
-      const b = await sendToSheet('meetings', month)
-      return [a, b]
+    mutationFn: async (all: boolean) => {
+      // the sheets have one tab per month name (يناير، فبراير...), so «all» means the last 12 months
+      const months = all
+        ? Array.from({ length: 12 }, (_, i) => {
+            const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 - (11 - i), 15)
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+          })
+        : [month]
+      for (const [i, m] of months.entries()) {
+        if (all) setStep(`${i + 1} من 12`)
+        await sendToSheet('eval', m)
+        await sendToSheet('meetings', m)
+      }
+      return months.length
     },
-    onSuccess: () => toast.success('الشيتين اتحدّثوا'),
+    onSuccess: (n) => toast.success(n > 1 ? `الشيتين اتحدّثوا لآخر ${n} شهر` : 'الشيتين اتحدّثوا للشهر ده'),
     onError: toastError,
+    onSettled: () => setStep(''),
   })
   return (
-    <Button onClick={() => sync.mutate()} loading={sync.isPending}>
-      <Send className="size-4" /> حدّث الشيتات دلوقتي
-    </Button>
+    <div className="flex flex-wrap gap-2">
+      <Button onClick={() => sync.mutate(false)} loading={sync.isPending && !step}>
+        <Send className="size-4" /> حدّث الشهر ده
+      </Button>
+      <Button variant="secondary" onClick={() => sync.mutate(true)} loading={sync.isPending && Boolean(step)} title="كل شهر بيتكتب في تابته">
+        {step ? `بيحدّث ${step}` : 'حدّث آخر 12 شهر'}
+      </Button>
+    </div>
   )
 }
 
