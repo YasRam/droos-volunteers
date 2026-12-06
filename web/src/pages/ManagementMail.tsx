@@ -26,7 +26,7 @@ type MailSettings = {
   error_email: string | null
 }
 type ThreadInfo = { subject: string; last: string; messages: number } | null
-type LogRow = { id: number; kind: string; subject: string | null; ok: boolean; error: string | null; rows: number | null; sent_by: string | null; sent_at: string }
+type LogRow = { id: number; kind: string; subject: string | null; ok: boolean; error: string | null; rows: number | null; body: string | null; sent_by: string | null; sent_at: string }
 
 const KIND_LABEL: Record<string, string> = {
   followup: 'المتابعة اليومية',
@@ -257,7 +257,7 @@ function MailLog() {
   const q = useQuery({
     queryKey: ['mail-log'],
     queryFn: async () => {
-      const { data, error } = await supabase.from('mail_log').select('id, kind, subject, ok, error, rows, sent_by, sent_at').order('sent_at', { ascending: false }).limit(100)
+      const { data, error } = await supabase.from('mail_log').select('id, kind, subject, ok, error, rows, body, sent_by, sent_at').order('sent_at', { ascending: false }).limit(100)
       if (error) throw error
       return data as LogRow[]
     },
@@ -271,6 +271,7 @@ function MailLog() {
           <tr>
             <th className="p-2 text-start">إمتى</th>
             <th className="p-2 text-start">النوع</th>
+            <th className="p-2 text-start">على إيميل</th>
             <th className="p-2 text-start">العدد</th>
             <th className="p-2 text-start">مين</th>
             <th className="p-2 text-start">الحالة</th>
@@ -281,6 +282,15 @@ function MailLog() {
             <tr key={r.id} className="border-t border-line">
               <td className="p-2 whitespace-nowrap">{new Date(r.sent_at).toLocaleString('ar-EG', { dateStyle: 'short', timeStyle: 'short' })}</td>
               <td className="p-2">{KIND_LABEL[r.kind] ?? r.kind}</td>
+              <td className="max-w-72 p-2 text-xs">
+                {r.subject || '—'}
+                {r.body && (
+                  <details>
+                    <summary className="cursor-pointer text-brand-700">اللي اتبعت</summary>
+                    <p className="mt-1 whitespace-pre-line text-muted">{r.body}</p>
+                  </details>
+                )}
+              </td>
               <td className="p-2">{r.rows ?? '—'}</td>
               <td className="p-2">{r.sent_by ?? 'لوحده'}</td>
               <td className="p-2">{r.ok ? <span className="text-green-700">اتبعت</span> : <span className="text-red-700">{r.error ?? 'فشل'}</span>}</td>
@@ -308,9 +318,12 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 function SendNow() {
   const qc = useQueryClient()
   const send = useMutation({
-    mutationFn: () => askScript<{ sent: number; rows: number; edits: number; meetings: number }>({ report: 'mail_daily' }),
+    mutationFn: () => askScript<{ sent: number; rows: number; edits: number; meetings: number; missing?: string[] }>({ report: 'mail_daily' }),
     onSuccess: (r) => {
-      toast.success(r.sent ? `اتبعت: ${r.rows} متابعة، ${r.edits} تعديل، ${r.meetings} اجتماع` : 'مفيش جديد يتبعت')
+      if (r.sent) toast.success(`اتبعت: ${r.rows} متابعة، ${r.edits} تعديل، ${r.meetings} اجتماع`)
+      else if (!r.missing?.length) toast.success('مفيش جديد يتبعت')
+      if (r.missing?.length)
+        toast.warning(`ما اتبعتش اللي في: ${r.missing.join('، ')}، لأن الإيميل ده مش موجود في droosmng. هيتبعت أول ما يوصل.`, { duration: 12000 })
       qc.invalidateQueries({ queryKey: ['mail-log'] })
     },
     onError: toastError,

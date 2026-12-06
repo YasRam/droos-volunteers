@@ -192,7 +192,16 @@ function doPost(e) {
     }
     if (String(body.report || '').indexOf('mail_') === 0) {
       if (perms.indexOf('mail.management') < 0) throw new Error('محتاج صلاحية إيميلات الإدارة');
-      return json_(Object.assign({ ok: true }, mailByHand_(token, body)));
+      try {
+        return json_(Object.assign({ ok: true }, mailByHand_(token, body)));
+      } catch (err) {
+        // a hand-sent email that failed shows in «اللي اتبعت» too
+        const kind = String(body.report).slice(5);
+        if (kind !== 'check') {
+          try { sb_('rpc/mail_mark_sent', token, { p_kind: kind, p_ids: [], p_subject: '', p_ok: false, p_error: String((err && err.message) || err), p_body: null }); } catch (e) { /* the error below says it all */ }
+        }
+        throw err;
+      }
     }
     if (perms.indexOf('stats.view') < 0) throw new Error('محتاج صلاحية الإحصائيات');
     if (!/^\d{4}-\d{2}$/.test(String(body.month || ''))) throw new Error('الشهر مش مفهوم');
@@ -517,11 +526,14 @@ function mailDaily(force) {
   edits.forEach((e) => add(e.old.date, 'edits', e));
   (data.meetings || []).forEach((m) => add(m.date, 'meetings', m));
   let sent = 0;
+  const done = { rows: 0, edits: 0, meetings: 0 };
+  const missing = [];
   Object.keys(months).forEach((k) => {
     const g = months[k];
     const subject = monthSubject_(s.followup_subject, toDate_(g.date));
     const thread = findThread_(subject, s.management_email);
     if (!thread) {
+      missing.push(subject);
       edge_({ mail_sent: { kind: 'followup', ids: [], subject: subject, ok: false, error: notifyMissing_(s, subject, 'المتابعة اليومية') } });
       return;
     }
@@ -546,9 +558,13 @@ function mailDaily(force) {
     if (g.rows.length) edge_({ mail_sent: { kind: 'followup', ids: g.rows.map((r) => r.id), subject: subject, ok: true, body: body } });
     if (g.edits.length) edge_({ mail_sent: { kind: 'edits', ids: g.edits.map((e) => e.old.id), subject: subject, ok: true, body: body } });
     if (g.meetings.length) edge_({ mail_sent: { kind: 'meetings', ids: g.meetings.map((m) => m.id), subject: subject, ok: true, body: body } });
+    done.rows += g.rows.length;
+    done.edits += g.edits.length;
+    done.meetings += g.meetings.length;
     sent++;
   });
-  return { sent: sent, rows: (data.rows || []).length, edits: edits.length, meetings: (data.meetings || []).length };
+  // what really went (not what was waiting), and the months whose email wasn't found
+  return { sent: sent, rows: done.rows, edits: done.edits, meetings: done.meetings, missing: missing };
 }
 
 /** DD/MM/YYYY -> Date */
