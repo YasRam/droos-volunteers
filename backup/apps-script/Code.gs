@@ -628,3 +628,9 @@ function mailByHand_(token, body) {
   sb_('rpc/mail_mark_sent', token, { p_kind: kind, p_ids: ids, p_subject: subject, p_ok: true, p_error: null, p_body: plain });
   return { sent: true, subject: thread.getFirstMessageSubject() };
 }
+
+/** Text made safe to put in an email's HTML. */
+function esc_(v) {
+  return String(v === null || v === undefined ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
