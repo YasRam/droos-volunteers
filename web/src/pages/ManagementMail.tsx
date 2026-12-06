@@ -19,6 +19,7 @@ type MailSettings = {
   edits_body: string
   access_subject: string | null
   access_ids: string[]
+  last_texts: Record<string, string>
   updates_subject: string | null
   requests_subject: string | null
   error_email: string | null
@@ -128,12 +129,18 @@ function Compose({ kind }: { kind: Kind }) {
     if (error) return toastError(error)
     qc.invalidateQueries({ queryKey: ['mail-settings'] })
   }
-  const [text, setText] = useState('')
+  // starts from the last words sent in this email, to edit and send again
+  const [typed, setText] = useState<string | null>(null)
+  const text = typed ?? settings.data?.last_texts?.[kind] ?? ''
   const send = useMutation({
     mutationFn: () => askScript<{ subject: string }>({ report: `mail_${kind}`, ids, note: text, text }),
     onSuccess: (r) => {
       toast.success(`اتبعت على «${r.subject}»`)
-      setText('')
+      void supabase
+        .from('mail_settings')
+        .update({ last_texts: { ...(settings.data?.last_texts ?? {}), [kind]: text } })
+        .eq('id', true)
+        .then(() => qc.invalidateQueries({ queryKey: ['mail-settings'] }))
       qc.invalidateQueries({ queryKey: ['mail-log'] })
     },
     onError: toastError,
