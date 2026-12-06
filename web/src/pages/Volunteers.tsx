@@ -185,7 +185,7 @@ function FullList() {
                 <Shirt className="size-4" /> شراء تيشيرت
               </Button>
             )}
-            {p.full && (
+            {p.can('volunteers.add') && (
               <Button onClick={() => setAdding(true)}>
                 <Plus className="size-4" /> متطوع جديد
               </Button>
@@ -561,19 +561,21 @@ function AddVolunteer({ onClose }: { onClose: () => void }) {
     mutationFn: async (v: PersonalValues) => {
       const nid = nationalId.replace(/\D/g, '')
       if (nid && !/^[23]\d{13}$/.test(nid)) throw { message: 'الرقم القومي 14 رقم ويبدأ بـ 2 أو 3' }
-      const { data, error } = await supabase.from('volunteers').insert(toPersonalPayload(v)).select('id').single()
+      // the id is made here: who may only add can't read the row back
+      const id = crypto.randomUUID()
+      const { error } = await supabase.from('volunteers').insert({ id, ...toPersonalPayload(v) })
       if (error) throw error
-      if (nid && p.can('national_id.edit')) {
-        const r = await supabase.from('volunteer_private').update({ national_id: nid }).eq('volunteer_id', data.id)
+      if (nid) {
+        const r = await supabase.rpc('set_new_volunteer_national_id', { p_volunteer: id, p_nid: nid })
         if (r.error) throw r.error
       }
-      return data.id as string
+      return id
     },
     onSuccess: (id) => {
       toast.success('المتطوع اتضاف')
       qc.invalidateQueries({ queryKey: ['volunteers'] })
       onClose()
-      navigate(`/volunteers/${id}`)
+      if (p.viewAll) navigate(`/volunteers/${id}`)
     },
     onError: toastError,
   })
@@ -581,7 +583,7 @@ function AddVolunteer({ onClose }: { onClose: () => void }) {
     <Modal open onClose={onClose} title="متطوع جديد">
       <form onSubmit={form.handleSubmit((v) => save.mutate(v))} className="space-y-4">
         <PersonalFields form={form} />
-        {p.can('national_id.edit') && (
+        {(p.can('national_id.edit') || p.can('volunteers.add')) && (
           <Field label="الرقم القومي" hint="تاريخ الميلاد والنوع بيتحسبوا منه">
             <Input value={nationalId} onChange={(e) => setNationalId(e.target.value)} dir="ltr" inputMode="numeric" />
           </Field>

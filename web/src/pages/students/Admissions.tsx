@@ -76,13 +76,11 @@ export default function Admissions() {
         title="القبول"
         subtitle="كل طالب جديد بيبدأ هنا. الخطوات: الورق ← الامتحان ← القرار. «اقبل» بيقيّده في الترم على طول."
         actions={
-          a.edit && (
-            <>
-              <Link to="/students/new"><Button><Plus className="size-4" /> طالب جديد</Button></Link>
-              <Button variant="secondary" onClick={() => setNewTerm(true)}>ترم جديد</Button>
-              <Button variant="secondary" onClick={() => setManage(true)}>الترمات ونقل الطلاب</Button>
-            </>
-          )
+          <>
+            {a.add && <Link to="/students/new"><Button><Plus className="size-4" /> طالب جديد</Button></Link>}
+            {a.edit && <Button variant="secondary" onClick={() => setNewTerm(true)}>ترم جديد</Button>}
+            {a.edit && <Button variant="secondary" onClick={() => setManage(true)}>الترمات ونقل الطلاب</Button>}
+          </>
         }
       />
       {terms.isLoading ? <Spinner /> : !terms.data?.length ? (

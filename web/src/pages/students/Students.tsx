@@ -26,6 +26,7 @@ export function useStudentAccess() {
   return {
     all,
     edit: p.can('students.edit'),
+    add: p.can('students.add'),
     attendance: p.can('students.attendance'),
     flags: p.can('students.flags'),
     review: p.can('students.review'),
@@ -41,7 +42,7 @@ export default function StudentsSection() {
     <>
       <Routes>
         <Route index element={<StudentList />} />
-        <Route path="new" element={a.edit ? <StudentForm /> : <Navigate to="/students" replace />} />
+        <Route path="new" element={a.add ? <StudentForm /> : <Navigate to="/students" replace />} />
         <Route path="classes" element={<Navigate to="/classes" replace />} />
         <Route path="admissions" element={a.all ? <Admissions /> : <Navigate to="/students" replace />} />
         <Route path="groups" element={a.all ? <Groups /> : <Navigate to="/students" replace />} />
@@ -218,7 +219,7 @@ function StudentList() {
         actions={
           a.edit && (
             <div className="flex flex-wrap gap-2">
-              {a.edit && (
+              {a.add && (
                 <Button onClick={() => navigate('/students/new')}>
                   <Plus className="size-4" /> طالب جديد
                 </Button>

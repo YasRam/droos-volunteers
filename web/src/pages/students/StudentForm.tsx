@@ -243,8 +243,11 @@ export default function StudentForm() {
       const sameKind = current && (current.relation === 'أب') === (f.g_kind === 'father') && (current.relation === 'أم') === (f.g_kind === 'mother')
       let guardianId: string | null = sibling.data?.id ?? (sameKind && (!current.national_id || !g.national_id || current.national_id === g.national_id) ? current.id : null)
       if (guardianId) {
-        const { error } = await sdb().from('guardians').update(guardianRow).eq('id', guardianId)
-        if (error) throw error
+        // who may only add links the student to the guardian already there, without changing him
+        if (a.edit) {
+          const { error } = await sdb().from('guardians').update(guardianRow).eq('id', guardianId)
+          if (error) throw error
+        }
       } else {
         guardianId = crypto.randomUUID()
         const { error } = await sdb().from('guardians').insert({ id: guardianId, ...guardianRow })
@@ -310,7 +313,7 @@ export default function StudentForm() {
     onSuccess: (sid) => {
       toast.success(isNew ? 'الطالب اتضاف، وطلب الالتحاق مستني في «القبول»' : 'اتحفظ')
       qc.invalidateQueries({ queryKey: ['students'] })
-      navigate(`/students/${sid}`)
+      navigate(a.all || a.edit ? `/students/${sid}` : '/students')
     },
     onError: toastError,
   })
