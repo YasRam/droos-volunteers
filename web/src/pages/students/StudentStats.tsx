@@ -203,7 +203,7 @@ function GuardiansReport() {
       { key: 'relation', header: 'صلته', width: 10 },
       { key: 'phone', header: 'التليفون', width: 14 },
       { key: 'children', header: 'عدد الأبناء', kind: 'number', width: 10 },
-      { key: 'names', header: 'الأبناء', width: 60 },
+      { key: 'names', header: 'الأبناء (والسنة الدراسية)', width: 70 },
     ], list)
   return (
     <Card className="lg:col-span-2 overflow-x-auto">
@@ -213,7 +213,7 @@ function GuardiansReport() {
       </div>
       {q.isLoading ? <Spinner /> : !list.length ? <p className="text-sm text-muted">مفيش أولياء أمور.</p> : (
         <table className="w-full text-sm">
-          <thead className="text-muted"><tr><th className="py-1 text-start">ولي الأمر</th><th className="text-start">التليفون</th><th className="text-center">العدد</th><th className="text-start">الأبناء</th></tr></thead>
+          <thead className="text-muted"><tr><th className="py-1 text-start">ولي الأمر</th><th className="text-start">التليفون</th><th className="text-center">العدد</th><th className="text-start">الأبناء (والسنة)</th></tr></thead>
           <tbody>
             {shown.map((g) => (
               <tr key={g.guardian_id} className="border-t border-line align-top">
