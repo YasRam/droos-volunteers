@@ -119,21 +119,16 @@ function SyncAll({ month }: { month: string }) {
   const [step, setStep] = useState('')
   const sync = useMutation({
     mutationFn: async (all: boolean) => {
-      // the sheets have one tab per month name (يناير، فبراير...), so «all» means the last 12 months
-      const months = all
-        ? Array.from({ length: 12 }, (_, i) => {
-            const d = new Date(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 - (11 - i), 15)
-            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-          })
-        : [month]
+      // each sheet is one year, a tab per month: «all» is January to this month of the same year
+      const months = all ? Array.from({ length: Number(month.slice(5, 7)) }, (_, i) => `${month.slice(0, 4)}-${String(i + 1).padStart(2, '0')}`) : [month]
       for (const [i, m] of months.entries()) {
-        if (all) setStep(`${i + 1} من 12`)
+        if (all) setStep(`${i + 1} من ${months.length}`)
         await sendToSheet('eval', m)
         await sendToSheet('meetings', m)
       }
       return months.length
     },
-    onSuccess: (n) => toast.success(n > 1 ? `الشيتين اتحدّثوا لآخر ${n} شهر` : 'الشيتين اتحدّثوا للشهر ده'),
+    onSuccess: (n) => toast.success(n > 1 ? `الشيتين اتحدّثوا من يناير لحد الشهر ده (${n} شهور)` : 'الشيتين اتحدّثوا للشهر ده'),
     onError: toastError,
     onSettled: () => setStep(''),
   })
@@ -143,7 +138,7 @@ function SyncAll({ month }: { month: string }) {
         <Send className="size-4" /> حدّث الشهر ده
       </Button>
       <Button variant="secondary" onClick={() => sync.mutate(true)} loading={sync.isPending && Boolean(step)} title="كل شهر بيتكتب في تابته">
-        {step ? `بيحدّث ${step}` : 'حدّث آخر 12 شهر'}
+        {step ? `بيحدّث ${step}` : 'حدّث من أول السنة'}
       </Button>
     </div>
   )

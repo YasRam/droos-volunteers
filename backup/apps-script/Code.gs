@@ -186,6 +186,10 @@ function doPost(e) {
     if (!token) throw new Error('لازم تكون داخل الموقع');
     const ctx = sb_('rpc/my_context', token, {});
     const perms = (ctx && ctx.permissions) || [];
+    if (body.report === 'mail_daily') {
+      if (perms.indexOf('mail.management') < 0) throw new Error('محتاج صلاحية إيميلات الإدارة');
+      return json_(Object.assign({ ok: true }, mailDaily(true)));
+    }
     if (String(body.report || '').indexOf('mail_') === 0) {
       if (perms.indexOf('mail.management') < 0) throw new Error('محتاج صلاحية إيميلات الإدارة');
       return json_(Object.assign({ ok: true }, mailByHand_(token, body)));
@@ -335,7 +339,7 @@ function fillMeetings_(ss, month, rows) {
 // Management emails (الإدارة). The script answers the management's own email with «reply all»,
 // so it has to run on the account that talks to the management: droosmng@gmail.com.
 //   mailDaily   every day at dawn: the follow-up rows not sent yet (Excel) + meetings with photos
-//   mailEdits   every night: what changed in rows already sent
+//   (the changes to rows already sent go in the same dawn email)
 //   by hand     from the site (mail.management): access list, updates, requests
 // Turned on from the site: التقارير ← إيميلات الإدارة.
 // =====================================================================
@@ -347,10 +351,10 @@ const FOLLOWUP_KEYS = ['date', 'day', 'name', 'phone', 'event', 'type', 'grade',
 
 /** Creates the two daily mail triggers (setup() calls it too). */
 function setupMail() {
+  // one email a day at dawn (the changes go in it too): no separate night email
   ['mailDaily', 'mailEdits'].forEach((fn) =>
     ScriptApp.getProjectTriggers().filter((t) => t.getHandlerFunction() === fn).forEach((t) => ScriptApp.deleteTrigger(t)));
   ScriptApp.newTrigger('mailDaily').timeBased().everyDays(1).atHour(MAIL_HOUR).create();
-  ScriptApp.newTrigger('mailEdits').timeBased().everyDays(1).atHour(EDITS_HOUR).create();
 }
 
 function edge_(payload) {
@@ -378,10 +382,19 @@ function monthSubject_(tpl, date) {
 /** The management's email with this subject (newest first). */
 function findThread_(subject, from) {
   if (!subject) return null;
-  const q = 'subject:"' + subject.replace(/"/g, '') + '"' + (from ? ' from:' + from : '');
-  const threads = GmailApp.search(q, 0, 10);
-  const want = subject.trim();
-  return threads.find((t) => t.getFirstMessageSubject().indexOf(want) >= 0) || null;
+  const clean = (x) => String(x || '').replace(/^\s*((re|fwd?|رد|إعادة توجيه)\s*:\s*)+/i, '').replace(/\s+/g, ' ').trim();
+  const want = clean(subject);
+  const phrase = want.replace(/"/g, '');
+  // with the management's address first, then from anyone (the thread may have been started by us or by someone else there)
+  const queries = [];
+  if (from) queries.push('subject:"' + phrase + '" from:' + from);
+  queries.push('subject:"' + phrase + '"');
+  queries.push(phrase.split(' ').filter((w) => w.length > 2).map((w) => 'subject:' + w).join(' '));
+  for (let i = 0; i < queries.length; i++) {
+    const found = GmailApp.search(queries[i], 0, 20).find((t) => clean(t.getFirstMessageSubject()).indexOf(want) >= 0);
+    if (found) return found;
+  }
+  return null;
 }
 
 function notifyMissing_(s, subject, kind) {
@@ -483,67 +496,67 @@ function byMonth_(items, dateOf) {
 }
 
 /** Every day at dawn. Can also be run by hand. */
-function mailDaily() {
+/**
+ * The dawn email, once a day: one reply per month's thread with what is new since the last one:
+ * the new follow-up rows (Excel), the changes to rows sent before (Excel), and the new meetings
+ * (their text and photos). Nothing new, nothing sent. force: sent by hand from the site.
+ */
+function mailDaily(force) {
   const data = edge_({ mail: 'batch' });
   const s = data.settings || {};
-  if (!s.enabled) return;
+  if (!s.enabled && force !== true) return { sent: 0 };
+  const edits = (edge_({ mail: 'edits' }).edits) || [];
   const today = Utilities.formatDate(new Date(), 'Africa/Cairo', 'dd-MM-yyyy');
-
-  byMonth_(data.rows || [], (r) => r.date).forEach((g) => {
-    const subject = monthSubject_(s.followup_subject, g.date);
+  const months = {};
+  const add = (date, key, item) => {
+    const m = String(date).slice(-7); // DD/MM/YYYY -> MM/YYYY
+    months[m] = months[m] || { date: date, rows: [], edits: [], meetings: [] };
+    months[m][key].push(item);
+  };
+  (data.rows || []).forEach((r) => add(r.date, 'rows', r));
+  edits.forEach((e) => add(e.old.date, 'edits', e));
+  (data.meetings || []).forEach((m) => add(m.date, 'meetings', m));
+  let sent = 0;
+  Object.keys(months).forEach((k) => {
+    const g = months[k];
+    const subject = monthSubject_(s.followup_subject, toDate_(g.date));
     const thread = findThread_(subject, s.management_email);
     if (!thread) {
       edge_({ mail_sent: { kind: 'followup', ids: [], subject: subject, ok: false, error: notifyMissing_(s, subject, 'المتابعة اليومية') } });
       return;
     }
-    thread.replyAll(s.followup_body, { attachments: [followupXlsx_(g.items, 'المتابعة اليومية ' + today)] });
-    edge_({ mail_sent: { kind: 'followup', ids: g.items.map((r) => r.id), subject: subject, ok: true, body: s.followup_body } });
-  });
-
-  byMonth_(data.meetings || [], (m) => m.date).forEach((g) => {
-    const subject = monthSubject_(s.followup_subject, g.date);
-    const thread = findThread_(subject, s.management_email);
-    if (!thread) {
-      edge_({ mail_sent: { kind: 'meetings', ids: [], subject: subject, ok: false, error: notifyMissing_(s, subject, 'الاجتماعات') } });
-      return;
+    const parts = [];
+    const attachments = [];
+    if (g.rows.length) {
+      parts.push(s.followup_body + ' (' + g.rows.length + ')');
+      attachments.push(followupXlsx_(g.rows, 'المتابعة اليومية ' + today));
     }
-    g.items.forEach((m) => {
-      const attachments = (m.photo_urls || []).map((u, i) => {
-        try { return UrlFetchApp.fetch(u).getBlob().setName('صورة ' + (i + 1) + '.jpg'); } catch (e) { return null; }
-      }).filter(Boolean);
-      const text = meetingText_(m);
-      thread.replyAll(text, { attachments: attachments });
-      edge_({ mail_sent: { kind: 'meetings', ids: [m.id], subject: subject, ok: true, body: text } });
+    if (g.edits.length) {
+      parts.push(s.edits_body + ' (' + g.edits.length + ')');
+      attachments.push(editsXlsx_(g.edits, 'التعديلات ' + today));
+    }
+    g.meetings.forEach((m) => {
+      parts.push(meetingText_(m));
+      (m.photo_urls || []).forEach((u, i) => {
+        try { attachments.push(UrlFetchApp.fetch(u).getBlob().setName(m.date.replace(/\//g, '-') + ' صورة ' + (i + 1) + '.jpg')); } catch (e) { /* skip a photo that won't load */ }
+      });
     });
+    const body = parts.join('\n\n');
+    thread.replyAll(body, { attachments: attachments });
+    if (g.rows.length) edge_({ mail_sent: { kind: 'followup', ids: g.rows.map((r) => r.id), subject: subject, ok: true, body: body } });
+    if (g.edits.length) edge_({ mail_sent: { kind: 'edits', ids: g.edits.map((e) => e.old.id), subject: subject, ok: true, body: body } });
+    if (g.meetings.length) edge_({ mail_sent: { kind: 'meetings', ids: g.meetings.map((m) => m.id), subject: subject, ok: true, body: body } });
+    sent++;
   });
+  return { sent: sent, rows: (data.rows || []).length, edits: edits.length, meetings: (data.meetings || []).length };
 }
 
-/** Every night: rows already sent that changed. */
-function mailEdits() {
-  const data = edge_({ mail: 'edits' });
-  const s = data.settings || {};
-  if (!s.enabled) return;
-  const today = Utilities.formatDate(new Date(), 'Africa/Cairo', 'dd-MM-yyyy');
-  byMonth_(data.edits || [], (e) => e.old.date).forEach((g) => {
-    const subject = monthSubject_(s.followup_subject, g.date);
-    const thread = findThread_(subject, s.management_email);
-    if (!thread) {
-      edge_({ mail_sent: { kind: 'edits', ids: [], subject: subject, ok: false, error: notifyMissing_(s, subject, 'التعديلات') } });
-      return;
-    }
-    thread.replyAll(s.edits_body, { attachments: [editsXlsx_(g.items, 'التعديلات ' + today)] });
-    edge_({ mail_sent: { kind: 'edits', ids: g.items.map((e) => e.old.id), subject: subject, ok: true, body: s.edits_body } });
-  });
+/** DD/MM/YYYY -> Date */
+function toDate_(d) {
+  const p = String(d).split('/').map(Number);
+  return new Date(p[2], p[1] - 1, p[0]);
 }
 
-function esc_(t) {
-  return String(t === null || t === undefined ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-}
-
-/**
- * From the site, as the signed-in person (mail.management).
- *   report: mail_check (which email it would go to), mail_access {ids, note}, mail_updates {text}, mail_requests {text}
- */
 function mailByHand_(token, body) {
   const s = (sb_('mail_settings?select=*', token) || [])[0] || {};
   const kind = String(body.report).slice(5);

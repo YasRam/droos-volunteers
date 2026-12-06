@@ -204,8 +204,10 @@ function MailSettingsForm() {
         <Toggle
           checked={v.enabled}
           onChange={(on: boolean) => setDraft((d) => ({ ...d, enabled: on }))}
-          label="المتابعة اليومية والتعديلات بيتبعتوا لوحدهم (الفجر ونص الليل)"
+          label="المتابعة بتتبعت لوحدها مرة واحدة كل يوم الفجر"
         />
+        <p className="text-xs text-muted">إيميل واحد في اليوم على إيميل الشهر: المتابعة الجديدة بس (Excel)، والتعديلات على اللي اتبعت قبل كده (Excel)، والاجتماعات الجديدة بصورها. لو مفيش جديد مش بيتبعت حاجة.</p>
+        <SendNow />
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="إيميل الإدارة" hint="اختياري: لو اتكتب، بيدوّر بس في الإيميلات اللي جاية منه">
             <Input dir="ltr" value={v.management_email ?? ''} onChange={set('management_email')} placeholder="name@example.com" />
@@ -297,5 +299,23 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
       </div>
       {children}
     </section>
+  )
+}
+
+/** The dawn email now, without waiting: only what wasn't sent yet, so it never goes twice. */
+function SendNow() {
+  const qc = useQueryClient()
+  const send = useMutation({
+    mutationFn: () => askScript<{ sent: number; rows: number; edits: number; meetings: number }>({ report: 'mail_daily' }),
+    onSuccess: (r) => {
+      toast.success(r.sent ? `اتبعت: ${r.rows} متابعة، ${r.edits} تعديل، ${r.meetings} اجتماع` : 'مفيش جديد يتبعت')
+      qc.invalidateQueries({ queryKey: ['mail-log'] })
+    },
+    onError: toastError,
+  })
+  return (
+    <Button variant="secondary" loading={send.isPending} onClick={() => window.confirm('هيتبعت للإدارة دلوقتي كل اللي لسه ماتبعتش. متأكد؟') && send.mutate()}>
+      <Send className="size-4" /> ابعت المتابعة دلوقتي
+    </Button>
   )
 }
