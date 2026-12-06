@@ -19,6 +19,7 @@ import { type Participation, type Volunteer, type VolunteerHr } from '@/lib/type
 import { NationalIdCard, PersonalFields, personalDefaults, personalSchema, toPersonalPayload, type PersonalValues } from './MyProfile'
 import { useJobs } from '@/lib/jobs'
 import { FeedbackCard } from '@/components/Feedback'
+import { ask } from '@/components/ConfirmDialog'
 
 type Tab = 'data' | 'status' | 'interview' | 'journey' | 'feedback' | 'activities'
 
@@ -133,7 +134,7 @@ export default function VolunteerDetail() {
                 variant="ghost"
                 className="w-full text-red-600"
                 loading={remove.isPending}
-                onClick={() => confirm(`مسح ${v.full_name_ar} وكل مشاركاته؟ مفيش رجوع.`) && remove.mutate()}
+                onClick={async () => (await ask(`مسح ${v.full_name_ar} وكل مشاركاته؟ مفيش رجوع.`)) && remove.mutate()}
               >
                 <Trash2 className="size-4" /> مسح المتطوع
               </Button>

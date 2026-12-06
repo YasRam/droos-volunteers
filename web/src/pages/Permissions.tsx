@@ -12,6 +12,7 @@ import { ALL_PERMISSIONS, PERMISSION_GROUPS, type Permission } from '@/lib/permi
 import { supabase } from '@/lib/supabase'
 import type { CommitteeLeader, Role, StaffRole } from '@/lib/types'
 import { useJobs } from '@/lib/jobs'
+import { ask } from '@/components/ConfirmDialog'
 
 type Tab = 'people' | 'roles' | 'leaders'
 
@@ -336,7 +337,7 @@ function PersonEditor({ person, roles, onClose }: { person: Person | null; roles
             <Check className="size-4" /> حفظ
           </Button>
           {person && (
-            <Button variant="secondary" className="text-red-600" loading={removeAll.isPending} onClick={() => confirm(`تشيل كل صلاحيات ${person.name}؟`) && removeAll.mutate()}>
+            <Button variant="secondary" className="text-red-600" loading={removeAll.isPending} onClick={async () => (await ask(`تشيل كل صلاحيات ${person.name}؟`)) && removeAll.mutate()}>
               <Trash2 className="size-4" /> شيل الكل
             </Button>
           )}
@@ -607,7 +608,7 @@ function RoleEditor({ role, onClose }: { role: Role | null; onClose: () => void 
             <Check className="size-4" /> حفظ
           </Button>
           {role && !role.is_builtin && (
-            <Button variant="secondary" className="text-red-600" loading={remove.isPending} onClick={() => confirm(`تمسح «${role.name}»؟`) && remove.mutate()}>
+            <Button variant="secondary" className="text-red-600" loading={remove.isPending} onClick={async () => (await ask(`تمسح «${role.name}»؟`)) && remove.mutate()}>
               <Trash2 className="size-4" /> مسح
             </Button>
           )}
@@ -727,7 +728,7 @@ function Leaders() {
                     </div>
                     <Badge tone={r.role === 'نائب' ? 'gray' : 'brand'}>{r.role ?? 'ليدر'}</Badge>
                     {!r.volunteer_id && <Badge tone="orange">مش مربوط بمتطوع</Badge>}
-                    <Button variant="ghost" size="sm" className="text-red-600" onClick={() => confirm(`تشيل ${r.full_name} من ليدر ${r.committee}؟`) && remove.mutate(r)} aria-label="شيل">
+                    <Button variant="ghost" size="sm" className="text-red-600" onClick={async () => (await ask(`تشيل ${r.full_name} من ليدر ${r.committee}؟`)) && remove.mutate(r)} aria-label="شيل">
                       <Trash2 className="size-4" />
                     </Button>
                   </div>
@@ -777,7 +778,7 @@ function Leadership() {
               {v ? (
                 <div className="flex items-center justify-between rounded-xl bg-white px-3 py-2 ring-1 ring-line">
                   <VolunteerName id={v.id} name={v.full_name_ar} className="font-semibold" />
-                  <Button variant="ghost" size="sm" className="text-red-600" onClick={() => confirm(`تشيل ${v.full_name_ar} من «${pos}»؟`) && setPos.mutate({ pos })}>
+                  <Button variant="ghost" size="sm" className="text-red-600" onClick={async () => (await ask(`تشيل ${v.full_name_ar} من «${pos}»؟`)) && setPos.mutate({ pos })}>
                     شيل
                   </Button>
                 </div>

@@ -8,6 +8,7 @@ import { fmtShort } from '@/lib/data'
 import { toastError } from '@/lib/errors'
 import { sdb, useCurrentTerm, useGrades, useGroups } from '@/lib/students'
 import { supabase } from '@/lib/supabase'
+import { ask } from '@/components/ConfirmDialog'
 
 interface Pause { id: string; from_date: string; to_date: string; reason: string | null; grade: string | null; group_id: string | null; slot_id: string | null }
 
@@ -81,7 +82,7 @@ export function Pauses() {
               </div>
               {x.to_date < today ? <Badge tone="gray">خلص</Badge> : x.from_date <= today ? <Badge tone="orange">شغال دلوقتي</Badge> : <Badge tone="brand">جاي</Badge>}
               {canEdit && (
-                <button className="text-red-600" onClick={() => confirm('شيل الإيقاف ده؟') && remove.mutate(x.id)} aria-label="شيل">
+                <button className="text-red-600" onClick={async () => (await ask('شيل الإيقاف ده؟')) && remove.mutate(x.id)} aria-label="شيل">
                   <Trash2 className="size-4" />
                 </button>
               )}

@@ -12,6 +12,7 @@ import { usePermissions } from '@/lib/auth'
 import { cairoToday, fmtDate, useVolunteers } from '@/lib/data'
 import { toastError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
+import { ask } from '@/components/ConfirmDialog'
 
 type CampStat = { camp_id: string; kind: string; camp_date: string; title: string | null; capacity: number | null; confirmed: number; waitlist: number; cancelled: number; attended: number }
 type Reg = { camp_id: string; volunteer_id: string; status: 'confirmed' | 'waitlist' | 'cancelled'; attended: boolean; registered_at: string }
@@ -379,7 +380,7 @@ function CampForm({ camp, onClose }: { camp: Camp | null; onClose: () => void })
             حفظ
           </Button>
           {camp && (
-            <Button variant="secondary" className="text-red-600" loading={remove.isPending} onClick={() => confirm('مسح الميعاد ده وكل التسجيلات فيه؟') && remove.mutate()}>
+            <Button variant="secondary" className="text-red-600" loading={remove.isPending} onClick={async () => (await ask('مسح الميعاد ده وكل التسجيلات فيه؟')) && remove.mutate()}>
               مسح
             </Button>
           )}

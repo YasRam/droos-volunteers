@@ -69,6 +69,7 @@ function WhatsappLink({ grade, groupId, label, list }: { grade?: string; groupId
   )
 }
 import { useStudentAccess } from './Students'
+import { ask } from '@/components/ConfirmDialog'
 
 export default function Groups() {
   const a = useStudentAccess()
@@ -255,7 +256,7 @@ function GroupMembers({ g, memberIds, onClose }: { g: Group; memberIds: string[]
           </ul>
         )}
         {a.edit && (
-          <Button variant="ghost" className="text-red-600" onClick={() => window.confirm('تمسح المجموعة؟ الطلاب مش هيتمسحوا.') && del.mutate()}>
+          <Button variant="ghost" className="text-red-600" onClick={async () => (await ask('تمسح المجموعة؟ الطلاب مش هيتمسحوا.')) && del.mutate()}>
             <Trash2 className="size-4" /> امسح المجموعة
           </Button>
         )}

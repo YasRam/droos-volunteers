@@ -110,7 +110,7 @@ async function sendToSheet(report: 'eval' | 'meetings', month: string) {
   // text/plain keeps it a simple request (no CORS preflight), which Apps Script accepts
   const res = await fetch(url, { method: 'POST', body: JSON.stringify({ access_token: token, report, month }) })
   const out = (await res.json().catch(() => null)) as { ok: boolean; error?: string; url?: string; rows?: number; tab?: string } | null
-  if (!out?.ok) throw { message: out?.error ?? 'السكريبت مردش' }
+  if (!out?.ok) throw { message: out?.error ? `السكريبت رد: ${out.error}` : 'السكريبت مردش' }
   return out
 }
 

@@ -10,6 +10,7 @@ import { cairoToday, fmtDate, useList, useLookups, useVolunteers } from '@/lib/d
 import { toastError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import { useJobs } from '@/lib/jobs'
+import { ask } from '@/components/ConfirmDialog'
 
 export type Meeting = {
   id: string
@@ -344,7 +345,7 @@ export function MeetingForm({ meeting, onClose }: { meeting: (Meeting & { attend
             حفظ
           </Button>
           {meeting && p.can('meetings.delete') && (
-            <Button variant="secondary" className="text-red-600" loading={remove.isPending} onClick={() => confirm('مسح الاجتماع ده ومشاركات الحاضرين فيه؟') && remove.mutate()}>
+            <Button variant="secondary" className="text-red-600" loading={remove.isPending} onClick={async () => (await ask('مسح الاجتماع ده ومشاركات الحاضرين فيه؟')) && remove.mutate()}>
               <Trash2 className="size-4" /> مسح
             </Button>
           )}
@@ -379,7 +380,7 @@ function PhotoGrid({ photos }: { photos: Photo[] }) {
           )}
           <button
             type="button"
-            onClick={() => confirm('تمسح الصورة دي؟') && del.mutate(ph)}
+            onClick={async () => (await ask('تمسح الصورة دي؟')) && del.mutate(ph)}
             className="absolute end-1 top-1 rounded-full bg-white/90 p-1 text-red-600 shadow"
             aria-label="مسح الصورة"
           >

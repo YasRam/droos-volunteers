@@ -15,6 +15,7 @@ import { useSearchParams } from 'react-router-dom'
 import { locale } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
 import type { Lookup } from '@/lib/types'
+import { ask } from '@/components/ConfirmDialog'
 
 type Tab = 'lists' | 'groups' | 'stages' | 'data' | 'rules' | 'org'
 
@@ -913,7 +914,7 @@ function StagesSettings({ withRules }: { withRules: boolean }) {
     void Promise.all([patch(a.key, { sort_order: b.sort_order }), patch(b.key, { sort_order: a.sort_order })])
   }
   const remove = async (s: StageDef) => {
-    if (!confirm(`تمسح مرحلة «${s.name}»؟`)) return
+    if (!(await ask(`تمسح مرحلة «${s.name}»؟`))) return
     const { error } = await supabase.from('stages').delete().eq('key', s.key)
     if (error) toastError(error)
     else refresh()

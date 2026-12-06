@@ -8,6 +8,7 @@ import { fmtShort, useDirectory } from '@/lib/data'
 import { toastError } from '@/lib/errors'
 import { sdb } from '@/lib/students'
 import { supabase } from '@/lib/supabase'
+import { ask } from '@/components/ConfirmDialog'
 
 interface Row {
   id: string
@@ -109,7 +110,7 @@ export function FeedbackCard({ volunteerId, studentId }: { volunteerId?: string;
                 <span>{fmtShort(r.given_on)}</span>
                 {r.kind === 'مقابلة' && <Badge tone="purple">المقابلة</Badge>}
                 {(r.author_id === p.volunteerId || p.can('volunteers.edit') || p.can('students.edit')) && (
-                  <button className="ms-auto text-red-600" onClick={() => confirm('مسح الفيد باك ده؟') && remove.mutate(r.id)} aria-label="مسح">
+                  <button className="ms-auto text-red-600" onClick={async () => (await ask('مسح الفيد باك ده؟')) && remove.mutate(r.id)} aria-label="مسح">
                     <Trash2 className="size-4" />
                   </button>
                 )}

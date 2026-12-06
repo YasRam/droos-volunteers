@@ -16,6 +16,7 @@ import { addDays, cairoToday, fmtDate, fmtShort, useAllValues, useDirectory, use
 import { toastError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import type { Participation } from '@/lib/types'
+import { ask } from '@/components/ConfirmDialog'
 
 const describe = (r: Participation) =>
   [
@@ -365,7 +366,7 @@ function PersonRows({
                 <Pencil className="size-4" />
               </Button>
               {canDelete && !r.meeting_id && (
-                <Button variant="ghost" size="sm" className="text-red-600" onClick={() => confirm('مسح المشاركة دي؟') && remove.mutate(r.id)} aria-label="مسح" title="مسح">
+                <Button variant="ghost" size="sm" className="text-red-600" onClick={async () => (await ask('مسح المشاركة دي؟')) && remove.mutate(r.id)} aria-label="مسح" title="مسح">
                   <Trash2 className="size-4" />
                 </Button>
               )}

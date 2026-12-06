@@ -23,6 +23,7 @@ import {
 import { useStudentAccess } from './Students'
 import { FamilyAccessCard } from '@/components/StudentRules'
 import { FeedbackCard } from '@/components/Feedback'
+import { ask } from '@/components/ConfirmDialog'
 
 export default function StudentDetail() {
   const { id } = useParams()
@@ -107,7 +108,7 @@ export default function StudentDetail() {
                 variant="ghost"
                 className="text-red-600"
                 onClick={async () => {
-                  if (!confirm(`مسح ${s.full_name} وملفه كله (الحضور والترمات والاستمارات)؟ مفيش رجوع.`)) return
+                  if (!(await ask(`مسح ${s.full_name} وملفه كله (الحضور والترمات والاستمارات)؟ مفيش رجوع.`))) return
                   const { error } = await sdb().from('students').delete().eq('id', s.id)
                   if (error) return toastError(error)
                   toast.success('الطالب اتمسح')

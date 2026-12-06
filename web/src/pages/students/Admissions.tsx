@@ -8,6 +8,7 @@ import { fmtShort } from '@/lib/data'
 import { toastError } from '@/lib/errors'
 import { APPLICATION_STATUSES, PAPERS, sdb, useGrades, useTerms, type Application } from '@/lib/students'
 import { useStudentAccess } from './Students'
+import { ask } from '@/components/ConfirmDialog'
 
 type Row = Application & { student: { full_name: string } }
 const TONE: Record<string, 'green' | 'red' | 'orange' | 'gray' | 'purple'> = {
@@ -109,7 +110,7 @@ export default function Admissions() {
               <span className="font-semibold">اخترت {picked.size}</span>
               <Button size="sm" variant="success" loading={bulk.isPending} onClick={() => bulk.mutate('مقبول')}>اقبلهم</Button>
               <Button size="sm" variant="secondary" loading={bulk.isPending} onClick={() => bulk.mutate('لم يمتحن')}>لسه ممتحنوش</Button>
-              <Button size="sm" variant="secondary" loading={bulk.isPending} onClick={() => confirm(`رفض ${picked.size} طالب؟`) && bulk.mutate('مرفوض')}>ارفضهم</Button>
+              <Button size="sm" variant="secondary" loading={bulk.isPending} onClick={async () => (await ask(`رفض ${picked.size} طالب؟`)) && bulk.mutate('مرفوض')}>ارفضهم</Button>
               <button className="ms-auto text-sm underline" onClick={() => setPicked(new Set())}>إلغاء</button>
             </div>
           )}

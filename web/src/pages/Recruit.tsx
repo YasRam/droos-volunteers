@@ -13,6 +13,7 @@ import { cairoToday, fmtDate, fmtDateTime, fmtShort, useHrRows, useVolunteers, t
 import { toastError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 import type { VolunteerHr } from '@/lib/types'
+import { ask } from '@/components/ConfirmDialog'
 
 type Stage = 'للتواصل' | 'ميعاد انترفيو' | 'اتعمل انترفيو' | 'مقفول'
 type Log = {
@@ -206,7 +207,7 @@ function Person({
           </Button>
         )}
         {canEdit && (tab === 'closed' || tab === 'done') && (
-          <Button size="sm" variant="secondary" loading={reopen.isPending} onClick={() => confirm(`ترجّع ${v.full_name_ar} لقايمة التواصل؟`) && reopen.mutate()}>
+          <Button size="sm" variant="secondary" loading={reopen.isPending} onClick={async () => (await ask(`ترجّع ${v.full_name_ar} لقايمة التواصل؟`)) && reopen.mutate()}>
             <RotateCcw className="size-4" /> رجّعه للتواصل
           </Button>
         )}

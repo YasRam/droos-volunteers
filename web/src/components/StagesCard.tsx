@@ -9,6 +9,7 @@ import { cairoToday, fmtDate, fmtShort, useList } from '@/lib/data'
 import { toastError } from '@/lib/errors'
 import { RulesModal } from '@/components/Rules'
 import { supabase } from '@/lib/supabase'
+import { ask } from '@/components/ConfirmDialog'
 
 export type Stage = {
   key: string
@@ -265,7 +266,7 @@ export function CampSignup() {
             {c.notes && <p className="mt-1 text-xs">{c.notes}</p>}
             <div className="mt-2">
               {active ? (
-                <Button size="sm" variant="secondary" className="text-red-600" loading={act.isPending} onClick={() => confirm('تلغي تسجيلك؟') && act.mutate({ id: c.id, join: false })}>
+                <Button size="sm" variant="secondary" className="text-red-600" loading={act.isPending} onClick={async () => (await ask('تلغي تسجيلك؟')) && act.mutate({ id: c.id, join: false })}>
                   إلغاء التسجيل
                 </Button>
               ) : c.registration_open && c.camp_date > today ? (

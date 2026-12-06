@@ -15,6 +15,7 @@ import { supabase } from '@/lib/supabase'
 import { WEEKDAYS, type ScheduleSlot, type Weekday } from '@/lib/types'
 import { sdb, useCurrentTerm, useGrades, useGroups, type Audience } from '@/lib/students'
 import { AudienceEditor, useAudiences } from '@/pages/students/Classes'
+import { ask } from '@/components/ConfirmDialog'
 
 type AudienceRow = Omit<Audience, 'id' | 'slot_id' | 'session_id'>
 
@@ -270,7 +271,7 @@ function SlotForm({ slot, onClose }: { slot: ScheduleSlot | null; onClose: () =>
       if (!canAudience && !f.grade) throw { message: 'اختار السنة الدراسية' }
       if (f.outside && !f.teacher_name.trim()) throw { message: 'اكتب اسم المدرس' }
       if (f.starts_on && f.ends_on && f.ends_on < f.starts_on) throw { message: 'تاريخ النهاية قبل البداية' }
-      if (clashes.length && !confirm(`فيه تعارض:\n${clashes.join('\n')}\n\nتحفظ برضه؟`)) throw { message: 'اتلغى الحفظ' }
+      if (clashes.length && !(await ask(`فيه تعارض:\n${clashes.join('\n')}\n\nتحفظ برضه؟`))) throw { message: 'اتلغى الحفظ' }
       const volunteer = f.outside ? null : f.volunteer_id || null
       const co = volunteer ? coTeachers.filter((id) => id !== volunteer) : []
       const payload = {
@@ -459,7 +460,7 @@ function SlotForm({ slot, onClose }: { slot: ScheduleSlot | null; onClose: () =>
             حفظ
           </Button>
           {slot && (
-            <Button type="button" variant="secondary" className="text-red-600" loading={remove.isPending} onClick={() => confirm('مسح الحصة دي؟') && remove.mutate()}>
+            <Button type="button" variant="secondary" className="text-red-600" loading={remove.isPending} onClick={async () => (await ask('مسح الحصة دي؟')) && remove.mutate()}>
               مسح
             </Button>
           )}

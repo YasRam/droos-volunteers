@@ -7,6 +7,7 @@ import { VolunteerRowsByCommittee } from '@/components/VolunteerPick'
 import { fmtShort } from '@/lib/data'
 import { toastError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
+import { ask } from '@/components/ConfirmDialog'
 
 type Kind = 'access' | 'updates' | 'requests'
 type Tab = Kind | 'settings' | 'log'
@@ -46,7 +47,8 @@ async function askScript<T>(payload: Record<string, unknown>): Promise<T> {
   if (!token) throw { message: 'ادخل الموقع تاني' }
   const res = await fetch(url, { method: 'POST', body: JSON.stringify({ access_token: token, ...payload }) })
   const out = (await res.json().catch(() => null)) as ({ ok: boolean; error?: string } & T) | null
-  if (!out?.ok) throw { message: out?.error ?? 'السكريبت مردش' }
+  // the script's own words (often English, from Google): shown as they are, not hidden behind «حصلت مشكلة»
+  if (!out?.ok) throw { message: out?.error ? `السكريبت رد: ${out.error}` : 'السكريبت مردش' }
   return out
 }
 
@@ -164,8 +166,8 @@ function Compose({ kind }: { kind: Kind }) {
         </Field>
       )}
       <Button
-        onClick={() => {
-          if (window.confirm('هيتبعت للإدارة «رد على الكل». متأكد؟')) send.mutate()
+        onClick={async () => {
+          if ((await ask('هيتبعت للإدارة «رد على الكل». متأكد؟'))) send.mutate()
         }}
         loading={send.isPending}
         disabled={!ready}
@@ -314,7 +316,7 @@ function SendNow() {
     onError: toastError,
   })
   return (
-    <Button variant="secondary" loading={send.isPending} onClick={() => window.confirm('هيتبعت للإدارة دلوقتي كل اللي لسه ماتبعتش. متأكد؟') && send.mutate()}>
+    <Button variant="secondary" loading={send.isPending} onClick={async () => (await ask('هيتبعت للإدارة دلوقتي كل اللي لسه ماتبعتش. متأكد؟')) && send.mutate()}>
       <Send className="size-4" /> ابعت المتابعة دلوقتي
     </Button>
   )
