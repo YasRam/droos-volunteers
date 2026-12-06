@@ -156,7 +156,7 @@ export default function Groups() {
 function NewGroup({ termId, grade, onClose }: { termId: string; grade: string | null; onClose: () => void }) {
   const qc = useQueryClient()
   const [name, setName] = useState(grade ? `${grade} - مجموعة ` : '')
-  const kinds = useList('نوع المجموعة', GROUP_KINDS)
+  const kinds = useList('لمين', GROUP_KINDS)
   const [kind, setKind] = useState(GROUP_KINDS[0])
   const [notes, setNotes] = useState('')
   const save = useMutation({

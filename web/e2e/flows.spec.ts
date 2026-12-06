@@ -136,6 +136,23 @@ test('a volunteers sheet is checked before anything is added', async ({ page }) 
   expect(problems, problems.join('\n')).toEqual([])
 })
 
+test('one type under two events from the «نوع الحدث» list', async ({ page }) => {
+  const problems = watch(page)
+  await login(page)
+  await page.goto('/admin')
+  await page.getByRole('button', { name: /^نوع الحدث/ }).first().click()
+  const name = 'نوع مشترك ' + Date.now()
+  await page.getByPlaceholder('اسم النوع (مادة أو نوع نشاط)').fill(name)
+  await page.getByRole('button', { name: 'تدريس', exact: true }).first().click()
+  await page.getByRole('button', { name: 'إضافة', exact: true }).click()
+  await expect(page.locator('[data-sonner-toast]').getByText('اتضاف')).toBeVisible({ timeout: 10_000 })
+  await page.getByPlaceholder(/^دوّر في/).fill(name)
+  await page.getByRole('button', { name: 'اجتماع', exact: true }).last().click()
+  await expect(page.getByTitle('شيله من «اجتماع»')).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByTitle('شيله من «تدريس»')).toBeVisible()
+  expect(problems, problems.join('\n')).toEqual([])
+})
+
 test('add a type under an event', async ({ page }) => {
   const problems = watch(page)
   await login(page)

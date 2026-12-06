@@ -199,7 +199,7 @@ export function MeetingForm({ meeting, onClose }: { meeting: (Meeting & { attend
   const { me } = useAuth()
   const p = usePermissions()
   const lookups = useLookups()
-  const places = useList('مكان الاجتماع', TYPES, meeting?.meeting_type)
+  const places = useList('المكان', TYPES, meeting?.meeting_type)
   const vols = useVolunteers()
   const committees = p.can('meetings.manage') ? [...new Set(['فريق العمل', ...(lookups.data?.list('اللجنة') ?? [])])] : (me?.committees ?? [])
   const [f, setF] = useState({

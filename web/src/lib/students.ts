@@ -8,7 +8,7 @@ export type EnrollmentStatus = 'نشط' | 'تحذير' | 'مفصول' | 'منق�
 export const ENROLLMENT_STATUSES: EnrollmentStatus[] = ['نشط', 'تحذير', 'مفصول', 'منقطع', 'اتنقل']
 export const APPLICATION_STATUSES = ['انتظار', 'لم يمتحن', 'انتظار التصحيح', 'إعادة امتحان', 'مقبول', 'مرفوض', 'بلاك ليست'] as const
 export const PAPERS = ['ناقص', 'التحقق من الورق', 'تم'] as const
-export const GROUP_KINDS = ['تأسيس', 'ولاد', 'بنات', 'ورشة', 'أخرى']
+export const GROUP_KINDS = ['الكل', 'ولاد بس', 'بنات بس', 'تأسيس', 'ورشة', 'أخرى']
 export const RELATIONS = ['أب', 'أم', 'عم', 'خال', 'جد', 'جدة', 'أخ', 'أخت', 'أخرى']
 
 export interface Term { id: string; name: string; starts_on: string; ends_on: string; is_current: boolean }

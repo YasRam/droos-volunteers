@@ -372,7 +372,7 @@ export async function checkImport(kind: 'volunteers' | 'participations' | 'meeti
       const v = r.values
       future(r, 'meeting_date', 'التاريخ')
       if (!inList('اللجنة', v.committee)) r.warnings.push(`اللجنة «${v.committee}» مش في القوائم`)
-      if (!inList('مكان الاجتماع', v.meeting_type)) r.warnings.push(`المكان «${v.meeting_type}» مش في قايمة «مكان الاجتماع»`)
+      if (!inList('المكان', v.meeting_type)) r.warnings.push(`المكان «${v.meeting_type}» مش في قايمة «المكان»`)
       if (v.head_name && !findName(String(v.head_name))) r.warnings.push(`الهيد «${v.head_name}» مش متطوع بالاسم ده (هيتكتب اسمه بس)`)
       const n = unknownNames(r)
       if (v.attendees && !n && !(Number(v.attendees_extra) > 0)) r.errors.push('ولا اسم من الحاضرين متطوع متسجل')

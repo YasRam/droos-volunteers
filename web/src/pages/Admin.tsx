@@ -97,20 +97,18 @@ const LIST_HINT: Record<string, string> = {
   اللجنة: 'لجان النشاط. التغيير هنا بيتطبق على المتطوعين وليدر اللجان.',
   الحدث: 'أنواع الأنشطة، ومع كل واحد بتختار الخانات اللي بيطلبها. «الأنواع» جوه كل حدث: المواد أو أنواع النشاط اللي تبعه، وبتتضاف لوحدها لما حد يسجّل نوع جديد ويتقبل.',
   'السنة الدراسية': 'سنين الطلاب في التدريس والجدول.',
-  المكان: 'أماكن الأنشطة.',
+  المكان: 'أماكن الأنشطة والاجتماعات والأيام العائلية.',
   'حالة المتطوع': 'حالات المتطوعين. تغيير الاسم بيغيّره في كل المتطوعين. القيم اللي عليها قفل السيستم بيعتمد عليها.',
   'نوع الحصة': 'أنواع الحصص (تدريس، تأسيس، كورس، امتحان، ورشة، ندوة). المتطوع بيتسجله النوع ده في المتابعة لما الحصة تتسجل.',
-  'لمين': 'الحصة لمين (الكل، بنات بس، ولاد بس...).',
+  'لمين': 'الحصة أو مجموعة الطلاب لمين (الكل، بنات بس، ولاد بس، تأسيس...).',
   'السنة الدراسية للمتطوع': 'سنة المتطوع الدراسية (طالب، خريج...).',
   'حالة القبول': 'درجات القبول في المقابلة. تغيير الاسم بيغيّره في كل الملفات. القيم اللي عليها قفل السيستم بيعتمد عليها.',
-  'مكان الاجتماع': 'أماكن الاجتماعات والأيام العائلية.',
   'مقاس التيشيرت': 'المقاسات في طلب التيشيرت.',
   'صلة ولي الأمر': 'صلة ولي الأمر بالطالب لما مش الأب أو الأم.',
-  'نوع المجموعة': 'أنواع مجموعات الطلاب.',
-  'نوع الحدث': 'كل الأنواع (المواد وأنواع النشاط) متقسمة على الأحداث. تقدر تضيف وترتب وتنقل من هنا أو من «الأنواع» جوه «الحدث».',
+  'نوع الحدث': 'المواد وأنواع النشاط. كل نوع مكتوب مرة واحدة، وجنبه الأحداث اللي بيظهر تحتها: دوس على الحدث عشان تضيفه أو تشيله.',
 }
 // Every list the system uses shows up here, even an empty one, so it can be filled.
-const DEFAULT_ORDER = ['اللجنة', 'الحدث', 'نوع الحدث', 'السنة الدراسية', 'المكان', 'نوع الحصة', 'لمين', 'حالة المتطوع', 'حالة القبول', 'السنة الدراسية للمتطوع', 'مكان الاجتماع', 'مقاس التيشيرت', 'نوع المجموعة', 'صلة ولي الأمر']
+const DEFAULT_ORDER = ['اللجنة', 'الحدث', 'نوع الحدث', 'السنة الدراسية', 'المكان', 'نوع الحصة', 'لمين', 'حالة المتطوع', 'حالة القبول', 'السنة الدراسية للمتطوع', 'مقاس التيشيرت', 'صلة ولي الأمر']
 // Which column of the evaluation sheet («اقتراح») an event counts in
 const REPORT_COLUMNS: Record<string, string> = {
   classes: 'عدد الحصص',
@@ -259,18 +257,7 @@ function Lists() {
         </Card>
 
         {current === 'نوع الحدث' && (
-          <div className="space-y-3">
-            {(q.data ?? [])
-              .filter((r) => r.list === 'الحدث')
-              .map((ev) => (
-                <Card key={ev.id} className="p-0">
-                  <p className="px-4 pt-3 text-sm font-bold">
-                    {ev.value} <span className="text-xs font-normal text-muted">({types.filter((t) => t.parent === ev.value).length})</span>
-                  </p>
-                  <EventTypes event={ev.value} types={types.filter((t) => t.parent === ev.value)} onEdit={setEditing} onChange={refresh} />
-                </Card>
-              ))}
-          </div>
+          <AllTypes types={types} events={(q.data ?? []).filter((r) => r.list === 'الحدث').map((r) => r.value)} onEdit={setEditing} onChange={refresh} />
         )}
         {current !== 'نوع الحدث' && rows.length === 0 && (
           <Card className="text-sm text-muted">القايمة دي فاضية. ضيف أول قيمة من فوق.</Card>
@@ -362,7 +349,7 @@ function Lists() {
           ))}
         </Card>
         )}
-        {(current === 'الحدث' || current === 'نوع الحدث') && types.some((t) => !t.parent) && (
+        {current === 'الحدث' && types.some((t) => !t.parent) && (
           <Card className="p-0">
             <p className="px-4 pt-3 text-sm font-bold">أنواع عامة (من غير حدث)</p>
             <EventTypes event={null} types={types.filter((t) => !t.parent)} onEdit={setEditing} onChange={refresh} />
@@ -993,6 +980,127 @@ function StagesSettings({ withRules }: { withRules: boolean }) {
 
 /** «نوع الحدث»: one line per type with every event it belongs to (add or take it off an event). */
 /** The types under one event: in order, added, hidden, renamed, moved to another event. */
+/** «نوع الحدث» as one list: each type once, with the events it shows under as chips to switch on and off. */
+function AllTypes({ types, events, onEdit, onChange }: { types: Lookup[]; events: string[]; onEdit: (r: Lookup) => void; onChange: () => void }) {
+  const [search, setSearch] = useState('')
+  const [value, setValue] = useState('')
+  const [pick, setPick] = useState<string[]>([])
+  const [dragged, setDragged] = useState<number | null>(null)
+  const values = useMemo(() => {
+    const by = new Map<string, Lookup[]>()
+    for (const r of types) by.set(r.value, [...(by.get(r.value) ?? []), r])
+    return [...by.entries()]
+      .map(([v, rows]) => ({ value: v, rows, order: Math.min(...rows.map((r) => r.sort_order)), active: rows.some((r) => r.is_active) }))
+      .sort((a, b) => a.order - b.order || a.value.localeCompare(b.value, 'ar'))
+  }, [types])
+  const shown = values.filter((v) => !search.trim() || v.value.includes(search.trim()))
+  const run = async (f: () => PromiseLike<{ error: unknown }>) => {
+    const { error } = await f()
+    if (error) toastError(error)
+    return !error
+  }
+  // one order for the type everywhere it shows
+  const moveTo = async (from: number, to: number) => {
+    if (from === to || to < 0 || to >= values.length) return
+    const order = [...values]
+    const [x] = order.splice(from, 1)
+    order.splice(to, 0, x)
+    for (const [k, v] of order.entries()) {
+      const ids = v.rows.filter((r) => r.sort_order !== (k + 1) * 10).map((r) => r.id)
+      if (ids.length && !(await run(() => supabase.from('lookups').update({ sort_order: (k + 1) * 10 }).in('id', ids)))) break
+    }
+    onChange()
+  }
+  const toggle = async (v: (typeof values)[number], event: string) => {
+    const row = v.rows.find((r) => r.parent === event)
+    if (row) {
+      if (v.rows.length === 1) return toast.error('ده آخر حدث للنوع ده. لو عايز تمسحه خالص استخدم القلم.')
+      await run(() => supabase.from('lookups').delete().eq('id', row.id))
+    } else {
+      const general = v.rows.find((r) => !r.parent)
+      // a type with no event yet just moves under the first one picked
+      if (general) await run(() => supabase.from('lookups').update({ parent: event }).eq('id', general.id))
+      else await run(() => supabase.from('lookups').insert({ list: 'نوع الحدث', value: v.value, parent: event, sort_order: v.order, is_active: v.active }))
+    }
+    onChange()
+  }
+  const add = async () => {
+    const v = value.trim()
+    if (!v) return
+    if (values.some((x) => x.value === v)) return toast.error('النوع ده موجود. دوّر عليه وعلّم الأحداث جنبه.')
+    const sort = (values.length + 1) * 10
+    const rows = (pick.length ? pick : [null]).map((parent) => ({ list: 'نوع الحدث', value: v, parent, sort_order: sort }))
+    if (await run(() => supabase.from('lookups').insert(rows))) {
+      setValue('')
+      setPick([])
+      toast.success('اتضاف')
+      onChange()
+    }
+  }
+  return (
+    <div className="space-y-3">
+      <Card className="space-y-2">
+        <p className="text-sm font-bold">نوع جديد</p>
+        <div className="flex flex-wrap gap-2">
+          <Input className="min-w-48 flex-1" value={value} onChange={(e) => setValue(e.target.value)} placeholder="اسم النوع (مادة أو نوع نشاط)" onKeyDown={(e) => e.key === 'Enter' && add()} />
+          <Button onClick={add} disabled={!value.trim()}><Plus className="size-4" /> إضافة</Button>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <span className="text-xs text-muted">تحت:</span>
+          {events.map((e) => (
+            <button key={e} type="button" onClick={() => setPick((x) => (x.includes(e) ? x.filter((y) => y !== e) : [...x, e]))} className={clsx('rounded-full px-2.5 py-0.5 text-xs', pick.includes(e) ? 'bg-brand-700 text-white' : 'bg-white ring-1 ring-line')}>
+              {e}
+            </button>
+          ))}
+        </div>
+      </Card>
+      <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`دوّر في ${values.length} نوع`} />
+      <Card className="divide-y divide-line p-0">
+        {shown.map((v) => {
+          const i = values.indexOf(v)
+          return (
+            <div
+              key={v.value}
+              draggable={!search.trim()}
+              onDragStart={() => setDragged(i)}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={() => {
+                if (dragged !== null) moveTo(dragged, i)
+                setDragged(null)
+              }}
+              className={clsx('flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2', !v.active && 'bg-gray-50', dragged === i && 'opacity-40', !search.trim() && 'cursor-grab')}
+            >
+              <div className="flex flex-col">
+                <button onClick={() => moveTo(i, i - 1)} disabled={i === 0} className="text-muted disabled:opacity-30" aria-label="لفوق" title="لفوق"><ArrowUp className="size-4" /></button>
+                <button onClick={() => moveTo(i, i + 1)} disabled={i === values.length - 1} className="text-muted disabled:opacity-30" aria-label="لتحت" title="لتحت"><ArrowDown className="size-4" /></button>
+              </div>
+              <span className={clsx('w-36 shrink-0 font-semibold', !v.active && 'text-muted line-through')}>{v.value}</span>
+              <div className="flex min-w-0 flex-1 flex-wrap gap-1">
+                {events.map((e) => {
+                  const on = v.rows.some((r) => r.parent === e)
+                  return (
+                    <button key={e} type="button" onClick={() => toggle(v, e)} title={on ? `شيله من «${e}»` : `ضيفه تحت «${e}»`} className={clsx('rounded-full px-2 py-0.5 text-xs', on ? 'bg-brand-700 text-white' : 'text-muted ring-1 ring-line hover:bg-surface')}>
+                      {e}
+                    </button>
+                  )
+                })}
+                {v.rows.some((r) => !r.parent) && <Badge>عام</Badge>}
+              </div>
+              <Button variant="ghost" size="sm" onClick={async () => { await run(() => supabase.from('lookups').update({ is_active: !v.active }).in('id', v.rows.map((r) => r.id))); onChange() }} title={v.active ? 'إخفاء من الاختيارات' : 'إظهار في الاختيارات'} aria-label="إخفاء أو إظهار">
+                {v.active ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => onEdit(v.rows[0])} title="تغيير الاسم (في كل الأحداث) أو مسح" aria-label="تعديل">
+                <Pencil className="size-4" />
+              </Button>
+            </div>
+          )
+        })}
+        {!shown.length && <p className="px-4 py-3 text-sm text-muted">مفيش نوع بالاسم ده.</p>}
+      </Card>
+    </div>
+  )
+}
+
 function EventTypes({ event, types, onEdit, onChange }: { event: string | null; types: Lookup[]; onEdit: (r: Lookup) => void; onChange: () => void }) {
   const [value, setValue] = useState('')
   const run = async (f: () => PromiseLike<{ error: unknown }>) => {
