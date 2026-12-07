@@ -1,97 +1,126 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, Check, Download, FileSpreadsheet, Upload } from 'lucide-react'
+import { Check, Download, FileSpreadsheet, Upload } from 'lucide-react'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button, Card, Select, Spinner, Tabs } from '@/components/ui'
 import { downloadStudents } from '@/lib/studentExport'
-import { useCurrentTerm, useGrades } from '@/lib/students'
+import { useCurrentTerm, useGrades, useMarks } from '@/lib/students'
+import { downloadStudentTemplate } from '@/lib/studentTemplate'
 import { usePermissions } from '@/lib/auth'
 import { cairoToday } from '@/lib/data'
-import { downloadProblems, downloadTemplate, exportAll, importColumns, readImport, type ImportKind, type ImportRead, type ParsedRow } from '@/lib/excel'
+import { downloadProblems, downloadTemplate, exportAll, exportKind, importColumns, readImport, type ImportKind, type ImportRead, type ParsedRow } from '@/lib/excel'
 import { toastError } from '@/lib/errors'
 import { checkImport, importCamps, importMeetings, importParticipations, importVolunteers, type ImportResult } from '@/lib/importer'
 
 const StudentImport = lazy(() => import('@/pages/students/StudentImport'))
 
-/** Excel export / import, shown in the settings «البيانات والنسخ الاحتياطية» tab. */
+/** Excel, in the settings «البيانات والنسخ الاحتياطية» tab: one tab per kind, each with the same three buttons. */
 export function DataSection() {
+  return <DataCard />
+}
+
+function DataCard() {
   const { can } = usePermissions()
-  return (
-    <div className="space-y-4">
-      {can('data.export') && <ExportCard />}
-      {can('data.export') && can('students.view_all') && <StudentExportCard />}
-      {(can('data.import') || (can('students.edit') && can('students.view_sensitive'))) && <ImportCard />}
-    </div>
-  )
-}
-
-function ExportCard() {
-  const [busy, setBusy] = useState(false)
-  const run = async () => {
-    setBusy(true)
-    try {
-      const n = await exportAll(cairoToday())
-      toast.success(`اتنزّل: ${n.volunteers} متطوع و${n.participations} مشاركة و${n.slots} حصة`)
-    } catch (e) {
-      toastError(e)
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <Card>
-      <div className="flex flex-wrap items-center gap-3">
-        <FileSpreadsheet className="size-8 text-emerald-600" />
-        <div className="min-w-0 flex-1">
-          <p className="font-bold">تنزيل كل البيانات</p>
-          <p className="text-sm text-muted">ملف Excel فيه 3 شيتات: المتطوعين (بالرقم القومي وبيانات المقابلة)، والمشاركات، وجدول الحصص.</p>
-        </div>
-        <Button onClick={run} loading={busy}>
-          <Download className="size-4" /> تنزيل Excel
-        </Button>
-      </div>
-      <p className="mt-3 flex items-center gap-1.5 text-xs text-amber-700">
-        <AlertTriangle className="size-3.5" /> الملف فيه بيانات شخصية. متبعتهوش لحد ومتسيبهوش على جهاز مش بتاعك.
-      </p>
-    </Card>
-  )
-}
-
-/** The students of the current term with their attendance (moved here from the students page: only who may export). */
-function StudentExportCard() {
+  const canExport = can('data.export')
+  const canStudents = can('students.edit') && can('students.view_sensitive')
+  const tabs = [
+    ...(canExport || can('data.import')
+      ? ([
+          { value: 'volunteers', label: 'متطوعين' },
+          { value: 'participations', label: 'المتابعة اليومية' },
+          { value: 'meetings', label: 'اجتماعات وأيام عائلية' },
+          { value: 'camps', label: 'كامبات' },
+        ] as const)
+      : []),
+    ...((canExport && can('students.view_all')) || canStudents ? ([{ value: 'students', label: 'طلاب' }] as const) : []),
+  ]
+  const [tab, setTab] = useState<Tab>(tabs[0]?.value ?? 'volunteers')
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState<'old' | 'template' | 'all' | null>(null)
   const term = useCurrentTerm()
   const grades = useGrades()
+  const marks = useMarks()
   const [grade, setGrade] = useState('')
-  const [busy, setBusy] = useState(false)
-  const run = async () => {
-    setBusy(true)
+  const students = tab === 'students'
+  const mayExport = students ? canExport && can('students.view_all') : canExport
+  const mayUpload = students ? canStudents : can('data.import')
+
+  const act = async (what: 'old' | 'template' | 'all', f: () => Promise<unknown>) => {
+    setBusy(what)
     try {
-      const n = await downloadStudents(term.data!, grade || undefined)
-      toast.success(`اتنزّل ${n} طالب`)
+      await f()
     } catch (e) {
       toastError(e)
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
+  const old = () =>
+    act('old', async () => {
+      const n = students ? await downloadStudents(term.data!, grade || undefined) : await exportKind(tab, cairoToday())
+      toast.success(`اتنزّل ${n}`)
+    })
+  const template = () =>
+    act('template', () => (students ? downloadStudentTemplate(grades.data ?? [], (marks.data ?? []).map((m) => m.code)) : downloadTemplate(tab)))
+  const all = () =>
+    act('all', async () => {
+      const n = await exportAll(cairoToday())
+      toast.success(`اتنزّل: ${n.volunteers} متطوع و${n.participations} مشاركة و${n.slots} حصة`)
+    })
+
+  if (!tabs.length) return null
   return (
     <Card>
-      <div className="flex flex-wrap items-center gap-3">
-        <FileSpreadsheet className="size-8 text-emerald-600" />
-        <div className="min-w-0 flex-1">
-          <p className="font-bold">تنزيل الطلاب</p>
-          <p className="text-sm text-muted">{term.data ? `طلاب ${term.data.name} وحضورهم، كلهم أو سنة واحدة.` : 'مفيش ترم حالي.'}</p>
-        </div>
-        <div className="w-32">
-          <Select value={grade} onChange={(e) => setGrade(e.target.value)} placeholder="كل السنين" options={grades.data ?? []} aria-label="السنة" />
-        </div>
-        <Button onClick={run} loading={busy} disabled={!term.data}>
-          <Download className="size-4" /> تنزيل Excel
+      <Tabs
+        value={tab}
+        onChange={(k) => {
+          setTab(k)
+          setOpen(false)
+        }}
+        tabs={[...tabs]}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        {mayExport && (
+          <>
+            {students && (
+              <div className="w-32">
+                <Select value={grade} onChange={(e) => setGrade(e.target.value)} placeholder="كل السنين" options={grades.data ?? []} aria-label="السنة" />
+              </div>
+            )}
+            <Button variant="secondary" onClick={old} loading={busy === 'old'} disabled={students && !term.data}>
+              <Download className="size-4" /> البيانات القديمة
+            </Button>
+          </>
+        )}
+        {mayUpload && (
+          <Button variant={open ? 'primary' : 'secondary'} onClick={() => setOpen((o) => !o)}>
+            <Upload className="size-4" /> رفع جديد
+          </Button>
+        )}
+        <Button variant="secondary" onClick={template} loading={busy === 'template'} disabled={students && (!grades.data || !marks.data)}>
+          <FileSpreadsheet className="size-4" /> النموذج
         </Button>
+        {canExport && !students && (
+          <Button variant="ghost" size="sm" className="ms-auto" onClick={all} loading={busy === 'all'}>
+            <Download className="size-4" /> كله في ملف واحد
+          </Button>
+        )}
       </div>
-      <p className="mt-3 flex items-center gap-1.5 text-xs text-amber-700">
-        <AlertTriangle className="size-3.5" /> الملف فيه بيانات الطلاب وأسرهم. متبعتهوش لحد ومتسيبهوش على جهاز مش بتاعك.
+      <p className="mt-2 text-xs text-muted">
+        {students ? (term.data ? `البيانات القديمة: طلاب ${term.data.name} وحضورهم. ` : 'مفيش ترم حالي. ') : 'البيانات القديمة بنفس أعمدة النموذج، فتقدر تصلّح فيها وترفعها تاني. '}
+        {mayExport && <span className="text-amber-700">الملف فيه بيانات شخصية: متبعتهوش لحد.</span>}
       </p>
+      {open && mayUpload && (
+        <div className="mt-4 border-t border-line pt-4">
+          {students ? (
+            <Suspense fallback={<Spinner />}>
+              <StudentImport />
+            </Suspense>
+          ) : (
+            <UploadPanel key={tab} kind={tab} />
+          )}
+        </div>
+      )}
     </Card>
   )
 }
@@ -115,23 +144,9 @@ function rowName(kind: ImportKind, v: Record<string, unknown>) {
   return String(v.full_name_ar ?? '')
 }
 
-function ImportCard() {
+function UploadPanel({ kind }: { kind: ImportKind }) {
   const qc = useQueryClient()
-  const { can } = usePermissions()
   const input = useRef<HTMLInputElement>(null)
-  const tabs = [
-    ...(can('data.import')
-      ? ([
-          { value: 'volunteers', label: 'متطوعين جداد' },
-          { value: 'participations', label: 'مشاركات' },
-          { value: 'meetings', label: 'اجتماعات وأيام عائلية' },
-          { value: 'camps', label: 'كامبات' },
-        ] as const)
-      : []),
-    ...(can('students.edit') && can('students.view_sensitive') ? ([{ value: 'students', label: 'طلاب' }] as const) : []),
-  ]
-  const [tab, setTab] = useState<Tab>(tabs[0]?.value ?? 'volunteers')
-  const kind: ImportKind = tab === 'students' ? 'volunteers' : tab
   const [checking, setChecking] = useState(false)
   const [fileName, setFileName] = useState('')
   const [rows, setRows] = useState<ParsedRow[] | null>(null)
@@ -208,34 +223,16 @@ function ImportCard() {
   }
 
   return (
-    <Card>
-      <p className="mb-3 font-bold">إضافة من Excel</p>
-      <Tabs
-        value={tab}
-        onChange={(k) => {
-          setTab(k)
-          reset()
-        }}
-        tabs={[...tabs]}
-      />
-      {tab === 'students' ? (
-        <Suspense fallback={<Spinner />}>
-          <StudentImport />
-        </Suspense>
-      ) : (
-      <>
+    <div>
       <ol className="mb-4 list-decimal space-y-1 ps-5 text-sm text-muted">
-        <li>نزّل النموذج واملاه (فيه شيت تعليمات).</li>
+        <li>نزّل «النموذج» واملاه (فيه شيت تعليمات).</li>
         <li>ارفعه هنا. الشيت بيتراجع كله الأول (على نفسه وعلى اللي في الموقع)، وهتشوف الغلط والمكرر والتنبيهات بأرقام الصفوف قبل أي إضافة.</li>
         <li>
           اضغط «إضافة». {KIND_HINT[kind]}
         </li>
       </ol>
       <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" onClick={() => downloadTemplate(kind).catch(toastError)}>
-          <Download className="size-4" /> نموذج {KIND_LABEL[kind]}
-        </Button>
-        <Button variant="secondary" loading={checking} onClick={() => input.current?.click()}>
+        <Button loading={checking} onClick={() => input.current?.click()}>
           <Upload className="size-4" /> {fileName ? 'ملف تاني' : 'ارفع الملف'}
         </Button>
         <input ref={input} type="file" accept=".xlsx" className="hidden" onChange={(e) => pickFile(e.target.files?.[0])} />
@@ -342,9 +339,7 @@ function ImportCard() {
           )}
         </div>
       )}
-      </>
-      )}
-    </Card>
+    </div>
   )
 }
 

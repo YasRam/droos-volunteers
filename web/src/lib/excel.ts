@@ -183,6 +183,42 @@ export async function exportAll(today: string) {
 
 export type ImportKind = 'volunteers' | 'participations' | 'meetings' | 'camps'
 
+/** What the site already holds of one kind, in the same columns as its upload template (so it can go back up). */
+export async function exportKind(kind: ImportKind, today: string) {
+  const vols = await fetchAll<Volunteer>('volunteers', 'code')
+  const volBy = new Map(vols.map((v) => [v.id, v]))
+  const nameOf = (id: string | null | undefined) => (id ? volBy.get(id)?.full_name_ar ?? '' : '')
+  let rows: Row[]
+  if (kind === 'volunteers') {
+    const [priv, hr] = await Promise.all([fetchAll<VolunteerPrivate>('volunteer_private', 'volunteer_id'), fetchAll<VolunteerHr>('volunteer_hr_read', 'volunteer_id')])
+    const privBy = new Map(priv.map((r) => [r.volunteer_id, r]))
+    const hrBy = new Map(hr.map((r) => [r.volunteer_id, r]))
+    rows = vols.map((v) => ({ ...v, ...hrBy.get(v.id), national_id: privBy.get(v.id)?.national_id }))
+  } else if (kind === 'participations') {
+    const parts = await fetchAll<Participation & { meeting_id?: string | null }>('participations', 'activity_date')
+    rows = parts
+      .filter((p) => !p.meeting_id)
+      .reverse()
+      .map((p) => ({ ...p, volunteer_code: volBy.get(p.volunteer_id)?.code, volunteer_name: nameOf(p.volunteer_id), status_label: REQUEST_LABEL[p.status], method_label: p.method === 'group' ? 'جماعي' : 'فردي' }))
+  } else if (kind === 'meetings') {
+    const [meetings, parts] = await Promise.all([
+      fetchAll<Row & { id: string; head_id: string | null; head_name: string | null }>('meetings', 'meeting_date'),
+      fetchAll<{ meeting_id: string | null; volunteer_id: string }>('participations', 'activity_date'),
+    ])
+    const who = new Map<string, string[]>()
+    for (const p of parts) if (p.meeting_id) who.set(p.meeting_id, [...(who.get(p.meeting_id) ?? []), nameOf(p.volunteer_id)])
+    rows = meetings.reverse().map((m) => ({ ...m, head_name: m.head_name || nameOf(m.head_id), attendees: (who.get(m.id) ?? []).join('، ') }))
+  } else {
+    const [camps, regs] = await Promise.all([
+      fetchAll<Row & { id: string }>('camps', 'camp_date'),
+      fetchAll<{ camp_id: string; volunteer_id: string; attended: boolean; status: string }>('camp_registrations', 'camp_id'),
+    ])
+    rows = camps.reverse().map((c) => ({ ...c, attendees: regs.filter((r) => r.camp_id === c.id && r.attended).map((r) => nameOf(r.volunteer_id)).join('، ') }))
+  }
+  await saveSimple(`${KIND_NOUN[kind]} ${today}.xlsx`, KIND_NOUN[kind], { volunteers: VOLUNTEER_COLUMNS, participations: PARTICIPATION_COLUMNS, meetings: MEETING_COLUMNS, camps: CAMP_COLUMNS }[kind], rows)
+  return rows.length
+}
+
 const SAMPLE: Record<ImportKind, Row> = {
   volunteers: { full_name_ar: 'محمد أحمد علي', phone: '01012345678', email: 'example@gmail.com', status: 'تحت المتابعة', acceptance: 'اختبار' },
   meetings: { meeting_date: '2026-11-20', event: 'اجتماع', committee: 'تدريس', meeting_type: 'الفرع', head_name: 'محمد أحمد علي', goal: 'خطة الشهر', attendees: 'محمد أحمد علي، منى إبراهيم عبد الله' },

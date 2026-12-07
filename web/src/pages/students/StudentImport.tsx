@@ -5,8 +5,7 @@ import { toast } from 'sonner'
 import { Badge, Button, Card, Field, Input } from '@/components/ui'
 import { toastError } from '@/lib/errors'
 import { readStudentWorkbook, type SheetPayload, type SheetReport } from '@/lib/studentSheet'
-import { sdb, useCurrentTerm, useGrades, useMarks } from '@/lib/students'
-import { downloadStudentTemplate } from '@/lib/studentTemplate'
+import { sdb, useCurrentTerm, useMarks } from '@/lib/students'
 
 type Failed = { kind: string; name: string; grade?: string | null; reason: string }
 type Result = Record<string, number | boolean> & { failed?: Failed[] }
@@ -32,7 +31,6 @@ export default function StudentImport() {
   const qc = useQueryClient()
   const current = useCurrentTerm()
   const marks = useMarks()
-  const grades = useGrades()
   const file = useRef<HTMLInputElement>(null)
   const [term, setTerm] = useState<SheetPayload['term'] | null>(null)
   const [parsed, setParsed] = useState<{ name: string; payload: SheetPayload; report: SheetReport } | null>(null)
@@ -82,12 +80,7 @@ export default function StudentImport() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted">بيانات الطلاب والحضور من شيت جوجل. تقدر ترفعه تاني بعد ما يتحدّث: اللي موجود مش بيتكرر.</p>
-        <Button variant="secondary" disabled={!grades.data || !marks.data} onClick={() => downloadStudentTemplate(grades.data ?? [], (marks.data ?? []).map((m) => m.code)).catch(toastError)}>
-          <Download className="size-4" /> نزّل الشيت الفاضي
-        </Button>
-      </div>
+      <p className="text-sm text-muted">بيانات الطلاب والحضور من شيت جوجل. تقدر ترفعه تاني بعد ما يتحدّث: اللي موجود مش بيتكرر.</p>
 
       <Card className="space-y-3">
         <p className="text-sm font-bold">1. الترم</p>

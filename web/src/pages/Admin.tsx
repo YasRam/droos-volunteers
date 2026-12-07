@@ -1,7 +1,7 @@
 import OrgInfoEditor from '@/components/OrgInfoEditor'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ArrowDown, ArrowUp, Check, GripVertical, CircleAlert, CircleCheck, Download, Eye, Upload, EyeOff, HardDrive, Link2, Lock, MessageCircle, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, GripVertical, CircleAlert, CircleCheck, Download, Eye, Upload, EyeOff, FolderOpen, HardDrive, Link2, Lock, MessageCircle, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Spinner, Tabs } from '@/components/ui'
@@ -595,11 +595,15 @@ function Groups() {
 type BackupRun = { id: number; at: string; ok: boolean; rows: number | null; bytes: number | null; file_name: string | null; error: string | null }
 
 const SCRIPT_URL = 'https://github.com/YasRam/droos-volunteers/blob/main/backup/apps-script/Code.gs'
+/** The script saves into this folder (FOLDER_NAME in Code.gs) in the Drive of the account that ran setup. */
+const BACKUP_FOLDER = 'نسخ احتياطية - دروس التقوية'
+const BACKUP_FOLDER_URL = `https://drive.google.com/drive/search?q=${encodeURIComponent(`type:folder "${BACKUP_FOLDER}"`)}`
 
 /** Daily copy of all data into the owner's Google Drive (via an Apps Script there). */
 function Backups() {
   const qc = useQueryClient()
   const [code, setCode] = useState('')
+  const [relink, setRelink] = useState(false)
   const linked = useQuery({
     queryKey: ['backup-linked'],
     queryFn: async () => {
@@ -624,6 +628,7 @@ function Backups() {
     onSuccess: () => {
       toast.success('اتربط. أول نسخة هتتعمل الساعة 3 الفجر، أو شغّل backup من السكريبت دلوقتي')
       setCode('')
+      setRelink(false)
       qc.invalidateQueries({ queryKey: ['backup-linked'] })
     },
     onError: toastError,
@@ -650,10 +655,25 @@ function Backups() {
               )}
               {last && !last.ok && <span className="text-red-600">آخر محاولة فشلت</span>}
             </div>
+            <p className="mt-3 text-sm text-muted">
+              بتتحفظ في فولدر «{BACKUP_FOLDER}» في درايف الحساب اللي شغّل السكريبت (droosmng@gmail.com){lastOk?.file_name ? `، وآخر ملف اسمه ${lastOk.file_name}` : ''}.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <a href={BACKUP_FOLDER_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-brand-700 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-800">
+                <FolderOpen className="size-4" /> افتح فولدر النسخ
+              </a>
+              {linked.data && (
+                <Button variant="secondary" onClick={() => setRelink((r) => !r)}>
+                  <Link2 className="size-4" /> تغيير الربط
+                </Button>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-muted">لو الدرايف فتح على حساب تاني، بدّل لـ droosmng من صورة الحساب فوق.</p>
           </div>
         </div>
       </Card>
 
+      {(!linked.data || relink) && !linked.isLoading && (
       <Card>
         <p className="mb-2 font-bold">{linked.data ? 'تغيير الربط' : 'الربط (مرة واحدة)'}</p>
         <ol className="mb-3 list-decimal space-y-1 ps-5 text-sm text-muted">
@@ -674,6 +694,7 @@ function Backups() {
         </div>
         <p className="mt-2 text-xs text-muted">الكود ده بصمة مش كلمة سر، والسر نفسه بيفضل في السكريبت بس.</p>
       </Card>
+      )}
 
       <Card className="p-0">
         <p className="border-b border-line px-4 py-3 font-bold">آخر المحاولات</p>
