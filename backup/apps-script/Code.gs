@@ -190,6 +190,10 @@ function doPost(e) {
       if (perms.indexOf('mail.management') < 0) throw new Error('محتاج صلاحية إيميلات الإدارة');
       return json_(Object.assign({ ok: true }, mailDaily(true)));
     }
+    if (body.report === 'certificate') {
+      if (perms.indexOf('certificates.review') < 0) throw new Error('محتاج صلاحية شهادات التطوع');
+      return json_(Object.assign({ ok: true }, certificateMail_(token, body)));
+    }
     if (String(body.report || '').indexOf('mail_') === 0) {
       if (perms.indexOf('mail.management') < 0) throw new Error('محتاج صلاحية إيميلات الإدارة');
       try {
@@ -627,6 +631,39 @@ function mailByHand_(token, body) {
   thread.replyAll(plain, { htmlBody: html });
   sb_('rpc/mail_mark_sent', token, { p_kind: kind, p_ids: ids, p_subject: subject, p_ok: true, p_error: null, p_body: plain });
   return { sent: true, subject: thread.getFirstMessageSubject() };
+}
+
+/**
+ * A volunteer certificate to the management: a reply to the email with the subject that was written,
+ * or a new email when there is none (the other management emails never start a new one).
+ */
+function certificateMail_(token, body) {
+  const id = String(body.request || '');
+  const info = sb_('rpc/certificate_mail_info', token, { p_request: id }) || {};
+  const subject = String(body.subject || info.subject || '').trim();
+  const plain = String(body.text || '').trim();
+  try {
+    if (!info.to) throw new Error('حط إيميل الإدارة في «إيميلات الإدارة» الأول');
+    if (!subject) throw new Error('اكتب عنوان الإيميل');
+    if (!plain) throw new Error('اكتب الرسالة');
+    // the ID card photos, only from this project's storage
+    const prefix = SUPABASE_URL + '/storage/v1/object/sign/id-cards/';
+    const attachments = (body.photos || []).slice(0, 2).filter((u) => String(u).indexOf(prefix) === 0).map((u, i) => {
+      const res = UrlFetchApp.fetch(String(u), { muteHttpExceptions: true });
+      if (res.getResponseCode() !== 200) throw new Error('مقدرتش أجيب صورة البطاقة');
+      const ext = (String(u).split('?')[0].match(/\.(\w+)$/) || [])[1] || 'jpg';
+      return res.getBlob().setName((i ? 'البطاقة ضهر' : 'البطاقة وش') + '.' + ext);
+    });
+    const html = '<div dir="rtl">' + esc_(plain).replace(/\n/g, '<br>') + '</div>';
+    const thread = findThread_(subject, info.to);
+    if (thread) thread.replyAll(plain, { htmlBody: html, attachments: attachments });
+    else GmailApp.sendEmail(info.to, subject, plain, { htmlBody: html, attachments: attachments });
+    sb_('rpc/certificate_mailed', token, { p_request: id, p_subject: subject, p_ok: true, p_error: null, p_body: plain, p_new: !thread });
+    return { sent: true, isNew: !thread, subject: thread ? thread.getFirstMessageSubject() : subject };
+  } catch (err) {
+    try { sb_('rpc/certificate_mailed', token, { p_request: id, p_subject: subject, p_ok: false, p_error: String((err && err.message) || err), p_body: plain }); } catch (e) { /* the error below says it all */ }
+    throw err;
+  }
 }
 
 /** Text made safe to put in an email's HTML. */

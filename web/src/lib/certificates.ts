@@ -23,6 +23,8 @@ export interface CertificateRequest {
   created_at: string
   reviewed_by: string | null
   reviewed_at: string | null
+  mailed_at?: string | null
+  mailed_subject?: string | null
 }
 
 export const ID_CARD_BUCKET = 'id-cards'

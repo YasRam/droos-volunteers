@@ -95,7 +95,6 @@
     "اتضاف، بس:": "Added, but:",
     "اتضافت": "Added",
     "اتعدّلت": "Updated",
-    "اتعلّم إن الشهادة جاهزة، والمتطوع وصله إشعار": "Marked the certificate as ready, and the volunteer was notified",
     "اتغيّرت": "Changed",
     "اتغيّرت، و": "Changed, and",
     "اتفصل من النشاط": "Dismissed from the activity",
@@ -244,7 +243,6 @@
     "السنة دي": "This year",
     "السيستم": "System",
     "الشغل": "Occupation",
-    "الشهادة جاهزة": "Certificate ready",
     "الشهادة لإيه؟ (اختياري)": "What is the certificate for? (optional)",
     "الشهر اللي فات": "Last month",
     "الشهر اللي فات:": "Last month:",
@@ -1616,7 +1614,16 @@
     "نفّذ": "Apply",
     "اختار الملف": "Choose the file",
     "اختار ملف تاني": "Choose another file",
-    "الحصص بتيجي من الجدول الأسبوعي.": "Classes come from the weekly schedule."
+    "الحصص بتيجي من الجدول الأسبوعي.": "Classes come from the weekly schedule.",
+    "ابعتها للإدارة": "Send it to the management",
+    "عنوان الإيميل": "Email subject",
+    "الرسالة": "Message",
+    "ابعتها تاني": "Send again",
+    "البيانات القديمة": "Current data",
+    "رفع جديد": "New upload",
+    "النموذج": "Template",
+    "كله في ملف واحد": "All in one file",
+    "افتح فولدر النسخ": "Open the backups folder"
   },
   "patterns": [
     [
