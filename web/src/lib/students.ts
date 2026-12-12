@@ -64,7 +64,6 @@ export interface Audience { id: string; slot_id: string | null; session_id: stri
 export interface Flag { id: string; student_id: string; kind: 'استدعاء' | 'فصل مؤقت'; reason: string; from_date: string; to_date: string | null; guardian_came_on: string | null; lifted_at: string | null; created_at: string }
 export interface Leave { id: string; student_id: string; from_date: string; to_date: string; reason: string | null }
 export interface Note { id: string; student_id: string; body: string; for_guardian: boolean; created_by: string | null; created_at: string }
-export interface AttendanceRow { session_id: string; student_id: string; mark: string; note: string | null }
 export interface RosterRow { student_id: string; full_name: string; grade: string | null; mark: string | null; note: string | null; suggested: string | null; call_in: boolean; score: number | null }
 
 /** A student row with what the lists show. */

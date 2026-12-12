@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Camera, UserRound } from 'lucide-react'
+import { Camera } from 'lucide-react'
 import { useRef } from 'react'
 import { toast } from 'sonner'
-import { Button, Card } from '@/components/ui'
+import { Button } from '@/components/ui'
 import { toastError } from '@/lib/errors'
 import { supabase } from '@/lib/supabase'
 
@@ -62,22 +62,5 @@ export function PhotoButton({ id, hasPhoto }: { id: string; hasPhoto: boolean })
         }}
       />
     </>
-  )
-}
-
-/** Card for بياناتي: the photo and a button to add or change it. */
-export function PhotoCard({ id }: { id: string }) {
-  const { url } = useVolunteerPhoto(id)
-  return (
-    <Card className="flex items-center gap-4">
-      <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-2xl bg-surface text-muted">
-        {url ? <img src={url} alt="" className="h-full w-full object-cover" /> : <UserRound className="size-10" />}
-      </div>
-      <div className="min-w-0 flex-1 space-y-2">
-        <p className="text-sm font-bold">صورتك</p>
-        <p className="text-xs text-muted">{url ? 'بتظهر في استمارة التطوع.' : 'ضيف صورة شخصية واضحة عشان تظهر في استمارة التطوع.'}</p>
-        <PhotoButton id={id} hasPhoto={Boolean(url)} />
-      </div>
-    </Card>
   )
 }
