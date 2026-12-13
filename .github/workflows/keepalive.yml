@@ -15,9 +15,9 @@ jobs:
     steps:
       - run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
-            'https://vxeseshwjcnenddhiuby.supabase.co/rest/v1/rpc/join_form' \
+            'https://zgutcilpeoiagcffgghd.supabase.co/rest/v1/rpc/join_form' \
             -H "apikey: $KEY" -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{}')
           echo "status $code"
           test "$code" = 200
         env:
-          KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ4ZXNlc2h3amNuZW5kZGhpdWJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0MjY0NDQsImV4cCI6MjExMTAwMjQ0NH0.KJie-4aegTr71IJjlYPhTw90x_DcAq_rtYzqusY7LJ8
+          KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpndXRjaWxwZW9pYWdjZmZnZ2hkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxNTU4NzEsImV4cCI6MjExMjczMTg3MX0.FFjleiXa3x3hMXYV6NX0F92wtE9_J1icA-ATjlCYeig

@@ -6,7 +6,7 @@
 
 | الحاجة | القيمة |
 | --- | --- |
-| Base URL | `https://vxeseshwjcnenddhiuby.supabase.co` |
+| Base URL | `https://zgutcilpeoiagcffgghd.supabase.co` |
 | المفتاح العام | `anon key` من Supabase ← Project Settings ← API (مسموح يبقى في أي تطبيق) |
 | الهوية | `Authorization: Bearer <access_token>` بعد الدخول، ومن غيره إنت anon |
 | الـ schemas | `public` (المتطوعين) و`students` (الطلاب): ابعت `Accept-Profile: students` للقراءة و`Content-Profile: students` للكتابة |
@@ -16,7 +16,7 @@
 
 ```js
 import { createClient } from '@supabase/supabase-js'
-const sb = createClient('https://vxeseshwjcnenddhiuby.supabase.co', ANON_KEY)
+const sb = createClient('https://zgutcilpeoiagcffgghd.supabase.co', ANON_KEY)
 await sb.auth.signInWithPassword({ email, password })          // أو signInWithOAuth({ provider: 'google' })
 const { data } = await sb.from('volunteers').select('id, full_name_ar, status').limit(20)
 const me = await sb.rpc('my_context')

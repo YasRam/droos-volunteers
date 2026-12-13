@@ -12,9 +12,9 @@
  * - لو النسخة فشلت، جوجل بيبعتلك إيميل.
  */
 
-const FUNCTION_URL = 'https://vxeseshwjcnenddhiuby.supabase.co/functions/v1/backup';
+const FUNCTION_URL = 'https://zgutcilpeoiagcffgghd.supabase.co/functions/v1/backup';
 // Public anon key (not a secret). Only needed if the function checks JWTs.
-const ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ4ZXNlc2h3amNuZW5kZGhpdWJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0MjY0NDQsImV4cCI6MjExMTAwMjQ0NH0.KJie-4aegTr71IJjlYPhTw90x_DcAq_rtYzqusY7LJ8';
+const ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpndXRjaWxwZW9pYWdjZmZnZ2hkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxNTU4NzEsImV4cCI6MjExMjczMTg3MX0.FFjleiXa3x3hMXYV6NX0F92wtE9_J1icA-ATjlCYeig';
 const FOLDER_NAME = 'نسخ احتياطية - دروس التقوية';
 const IMAGES_FOLDER = 'صور البطايق';
 const KEEP = 3;
@@ -175,7 +175,7 @@ function sha256Hex_(text) {
 // The sheets are the ones linked in the site's settings; the script writes the month's tab.
 // =====================================================================
 
-const SUPABASE_URL = 'https://vxeseshwjcnenddhiuby.supabase.co';
+const SUPABASE_URL = 'https://zgutcilpeoiagcffgghd.supabase.co';
 const MONTH_TABS = ['يناير', 'فبراير', 'مارس', 'ابريل', 'مايو', 'يونيو', 'يوليو', 'اغسطس', 'سبتمبر', 'اكتوبر', 'نوفمبر', 'ديسمبر'];
 const BRANCH = 'اسكندرية';
 

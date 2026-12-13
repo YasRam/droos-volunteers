@@ -32,8 +32,8 @@ jobs:
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
           # The anon key is public by design; RLS protects the data.
-          VITE_SUPABASE_URL: https://vxeseshwjcnenddhiuby.supabase.co
-          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZ4ZXNlc2h3amNuZW5kZGhpdWJ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU0MjY0NDQsImV4cCI6MjExMTAwMjQ0NH0.KJie-4aegTr71IJjlYPhTw90x_DcAq_rtYzqusY7LJ8
+          VITE_SUPABASE_URL: https://zgutcilpeoiagcffgghd.supabase.co
+          VITE_SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpndXRjaWxwZW9pYWdjZmZnZ2hkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxNTU4NzEsImV4cCI6MjExMjczMTg3MX0.FFjleiXa3x3hMXYV6NX0F92wtE9_J1icA-ATjlCYeig
       # GitHub Pages has no SPA rewrites: serve the app for unknown paths too.
       - run: cp dist/index.html dist/404.html
       - uses: actions/upload-pages-artifact@v3
