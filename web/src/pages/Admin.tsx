@@ -1,7 +1,7 @@
 import OrgInfoEditor from '@/components/OrgInfoEditor'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { ArrowDown, ArrowUp, Check, GripVertical, CircleAlert, CircleCheck, Download, Eye, Upload, EyeOff, FolderOpen, HardDrive, Link2, Lock, MessageCircle, Pencil, Plus, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, GripVertical, CircleAlert, CircleCheck, Download, Eye, FileSpreadsheet, Upload, EyeOff, FolderOpen, HardDrive, Link2, Lock, MessageCircle, Pencil, Plus, Trash2, X } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Spinner, Tabs } from '@/components/ui'
@@ -14,6 +14,7 @@ import { DataSection } from '@/pages/DataTools'
 import { useSearchParams } from 'react-router-dom'
 import { locale } from '@/lib/i18n'
 import { supabase } from '@/lib/supabase'
+import { backupToXlsx, xlsxToBackup, type BackupFile } from '@/lib/backupXlsx'
 import type { Lookup } from '@/lib/types'
 import { ask } from '@/components/ConfirmDialog'
 
@@ -724,7 +725,6 @@ function Backups() {
   )
 }
 
-type BackupFile = { app: string; exported_at: string; exported_by?: string; rows: number; counts: Record<string, number>; tables: Record<string, unknown[]> }
 
 const stamp = () => new Date().toLocaleString('sv-SE', { timeZone: 'Africa/Cairo' }).slice(0, 16).replace(' ', '_').replace(':', '')
 
@@ -763,8 +763,43 @@ async function downloadBackup(onProgress?: (text: string) => void): Promise<numb
   return data.rows
 }
 
+async function downloadBackupXlsx(onProgress?: (text: string) => void): Promise<number> {
+  const data = await buildBackup(onProgress)
+  onProgress?.('Excel')
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(await backupToXlsx(data))
+  a.download = `droos-backup-${stamp()}.xlsx`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+  return data.rows
+}
+
+/** Puts a file back table by table, a page at a time: one call with the whole file timed out. */
+async function restoreBackup(file: BackupFile, onProgress?: (text: string) => void): Promise<Record<string, number>> {
+  const { data: order, error } = await supabase.rpc('backup_table_names')
+  if (error) throw error
+  const present = (order as string[]).filter((t) => file.tables[t])
+  const begun = await supabase.rpc('restore_begin', { p_tables: present })
+  if (begun.error) throw begun.error
+  const counts: Record<string, number> = {}
+  for (const [i, t] of present.entries()) {
+    const rows = file.tables[t]
+    counts[t] = 0
+    for (let from = 0; from < rows.length; from += 1000) {
+      onProgress?.(`${i + 1} من ${present.length}`)
+      const { data, error: e } = await supabase.rpc('restore_part', { p_table: t, p_rows: rows.slice(from, from + 1000) })
+      if (e) throw { ...e, message: `${t}: ${e.message}` }
+      counts[t] += Number(data)
+    }
+  }
+  const done = await supabase.rpc('restore_finish', { p_tables: present, p_exported_at: file.exported_at, p_counts: counts })
+  if (done.error) throw done.error
+  return counts
+}
+
 async function readBackup(file: File): Promise<BackupFile> {
   const head = new Uint8Array(await file.slice(0, 2).arrayBuffer())
+  if (head[0] === 0x50 && head[1] === 0x4b) return xlsxToBackup(await file.arrayBuffer())
   const stream = head[0] === 0x1f && head[1] === 0x8b ? file.stream().pipeThrough(new DecompressionStream('gzip')) : file.stream()
   const parsed = JSON.parse(await new Response(stream).text())
   if (parsed?.app !== 'droos-volunteers' || !parsed.tables) throw { message: 'الملف ده مش نسخة احتياطية من الموقع' }
@@ -787,12 +822,13 @@ function SiteBackup() {
   const [step, setStep] = useState('')
   const [pending, setPending] = useState<BackupFile | null>(null)
   const [confirmText, setConfirmText] = useState('')
+  const [restoreStep, setRestoreStep] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
 
-  const download = async () => {
+  const download = async (xlsx?: boolean) => {
     setBusy(true)
     try {
-      const n = await downloadBackup(setStep)
+      const n = await (xlsx ? downloadBackupXlsx : downloadBackup)(setStep)
       toast.success(`اتنزّلت نسخة فيها ${n.toLocaleString(locale)} صف`)
     } catch (e) {
       toastError(e)
@@ -815,11 +851,11 @@ function SiteBackup() {
   const restore = useMutation({
     mutationFn: async () => {
       // Safety copy of what is there now, before replacing it.
+      setRestoreStep('بينزّل نسخة من اللي موجود')
       await downloadBackup()
-      const { data, error } = await supabase.rpc('restore_backup', { p: pending })
-      if (error) throw error
-      return data as { counts: Record<string, number> }
+      return { counts: await restoreBackup(pending!, (t) => setRestoreStep(`بيرجّع الجداول ${t}`)) }
     },
+    onSettled: () => setRestoreStep(''),
     onSuccess: (r) => {
       toast.success(`اترجعت النسخة: ${r.counts.volunteers ?? 0} متطوع و${r.counts.participations ?? 0} مشاركة`)
       setPending(null)
@@ -834,13 +870,16 @@ function SiteBackup() {
         ملف واحد فيه كل حاجة: المتطوعين والأرقام القومية والمقابلات والمشاركات والجدول والصلاحيات والسجل. نفس شكل نسخ جوجل درايف، فأي ملف منهم ينفع يترجع من هنا. فيه بيانات شخصية: احفظه في مكان آمن.
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button onClick={download} loading={busy}>
+        <Button onClick={() => download()} loading={busy}>
           <Download className="size-4" /> {busy && step ? `بيجهّز الجداول ${step}` : 'تنزيل نسخة احتياطية'}
+        </Button>
+        <Button variant="secondary" onClick={() => download(true)} disabled={busy}>
+          <FileSpreadsheet className="size-4" /> نسخة Excel
         </Button>
         <Button variant="secondary" onClick={() => fileRef.current?.click()}>
           <Upload className="size-4" /> استرجاع نسخة
         </Button>
-        <input ref={fileRef} type="file" accept=".gz,.json,application/json,application/gzip" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
+        <input ref={fileRef} type="file" accept=".gz,.json,.xlsx,application/json,application/gzip" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
       </div>
       {pending && (
         <Modal open onClose={() => !restore.isPending && setPending(null)} title="استرجاع نسخة احتياطية">
@@ -861,8 +900,9 @@ function SiteBackup() {
               <Input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} />
             </Field>
             <Button className="w-full bg-red-600 hover:bg-red-700" disabled={confirmText.trim() !== 'استرجاع'} loading={restore.isPending} onClick={() => restore.mutate()}>
-              استرجع النسخة
+              {restoreStep || 'استرجع النسخة'}
             </Button>
+            {restore.isPending && <p className="text-xs text-muted">متقفلش الصفحة لحد ما يخلص.</p>}
           </div>
         </Modal>
       )}
