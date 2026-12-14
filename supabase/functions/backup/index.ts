@@ -73,6 +73,9 @@ const TABLES: Record<string, string[]> = {
   'students.family_finance': ['student_id'],
   'students.rules': ['id'],
   'students.rule_answers': ['guardian_id', 'rule_id'],
+  'students.feedback': ['id'],
+  volunteer_feedback: ['id'],
+  profile_requests: ['id'],
 }
 
 const PAGE = 1000

@@ -774,28 +774,117 @@ async function downloadBackupXlsx(onProgress?: (text: string) => void): Promise<
   return data.rows
 }
 
+export type RestoreRow = { table: string; inFile: number; restored: number; status: 'waiting' | 'doing' | 'ok' | 'failed' | 'skipped'; error?: string }
+
 /** Puts a file back table by table, a page at a time: one call with the whole file timed out. */
-async function restoreBackup(file: BackupFile, onProgress?: (text: string) => void): Promise<Record<string, number>> {
+async function restoreBackup(file: BackupFile, report: (rows: RestoreRow[]) => void): Promise<RestoreRow[]> {
   const { data: order, error } = await supabase.rpc('backup_table_names')
   if (error) throw error
-  const present = (order as string[]).filter((t) => file.tables[t])
+  const known = order as string[]
+  const present = known.filter((t) => file.tables[t])
+  const rows: RestoreRow[] = [
+    ...present.map((t) => ({ table: t, inFile: file.tables[t].length, restored: 0, status: 'waiting' as const })),
+    // in the file but not a table the site restores (an older or newer version of the site)
+    ...Object.keys(file.tables)
+      .filter((t) => !known.includes(t))
+      .map((t) => ({ table: t, inFile: file.tables[t].length, restored: 0, status: 'skipped' as const })),
+  ]
+  const show = () => report(rows.map((r) => ({ ...r })))
+  show()
   const begun = await supabase.rpc('restore_begin', { p_tables: present })
   if (begun.error) throw begun.error
-  const counts: Record<string, number> = {}
-  for (const [i, t] of present.entries()) {
-    const rows = file.tables[t]
-    counts[t] = 0
-    for (let from = 0; from < rows.length; from += 1000) {
-      onProgress?.(`${i + 1} من ${present.length}`)
-      const { data, error: e } = await supabase.rpc('restore_part', { p_table: t, p_rows: rows.slice(from, from + 1000) })
-      if (e) throw { ...e, message: `${t}: ${e.message}` }
-      counts[t] += Number(data)
+  for (const row of rows.filter((r) => r.status === 'waiting')) {
+    row.status = 'doing'
+    show()
+    const all = file.tables[row.table]
+    for (let from = 0; from < all.length; from += 1000) {
+      const { data, error: e } = await supabase.rpc('restore_part', { p_table: row.table, p_rows: all.slice(from, from + 1000) })
+      if (e) {
+        row.status = 'failed'
+        row.error = [e.message, (e as { details?: string }).details].filter(Boolean).join(' — ')
+        show()
+        throw { message: `وقف عند جدول «${tableLabel(row.table)}»: ${row.error}` }
+      }
+      row.restored += Number(data)
+      show()
     }
+    row.status = 'ok'
+    show()
   }
+  const counts = Object.fromEntries(rows.filter((r) => r.status === 'ok').map((r) => [r.table, r.restored]))
   const done = await supabase.rpc('restore_finish', { p_tables: present, p_exported_at: file.exported_at, p_counts: counts })
   if (done.error) throw done.error
-  return counts
+  return rows
 }
+
+/** What each backup table holds, in words. */
+const TABLE_NAME: Record<string, string> = {
+  app_settings: 'إعدادات الموقع',
+  lookups: 'القوائم',
+  roles: 'الأدوار',
+  volunteers: 'المتطوعين',
+  volunteer_private: 'الرقم القومي للمتطوعين',
+  volunteer_hr: 'بيانات المقابلة وHR',
+  staff_roles: 'الصلاحيات',
+  committee_leaders: 'ليدرز اللجان',
+  group_activities: 'الأنشطة الجماعية',
+  meetings: 'الاجتماعات',
+  participations: 'المتابعة اليومية',
+  meeting_photos: 'صور الاجتماعات',
+  schedule_slots: 'الجدول الأسبوعي',
+  class_absences: 'اعتذارات الحصص',
+  certificate_requests: 'طلبات الشهادات',
+  stages: 'المراحل',
+  stage_done: 'المراحل اللي خلصت',
+  rules_acceptances: 'الموافقة على القواعد',
+  activity_rules: 'قواعد النشاط',
+  rule_answers: 'إجابات القواعد',
+  tshirt_requests: 'طلبات التيشيرتات',
+  camps: 'الكامبات',
+  camp_registrations: 'التسجيل في الكامبات',
+  recruit_log: 'سجل التجنيد',
+  registration_requests: 'طلبات التسجيل',
+  notifications: 'الإشعارات',
+  audit_log: 'سجل التعديلات',
+  mail_settings: 'إعدادات إيميلات الإدارة',
+  mail_items: 'اللي اتبعت في الإيميلات',
+  mail_log: 'سجل الإيميلات',
+  volunteer_feedback: 'الفيد باك',
+  profile_requests: 'طلبات تعديل البيانات',
+  'students.settings': 'إعدادات الطلاب',
+  'students.org_info': 'صفحة الجمعية',
+  'students.terms': 'الترمات',
+  'students.grades': 'السنين الدراسية',
+  'students.attendance_marks': 'علامات الحضور',
+  'students.guardians': 'أولياء الأمور',
+  'students.students': 'الطلاب',
+  'students.student_private': 'الرقم القومي للطلاب',
+  'students.phones': 'تليفونات الطلاب',
+  'students.accounts': 'حسابات الأسر',
+  'students.applications': 'طلبات القبول',
+  'students.enrollments': 'القيد في الترمات',
+  'students.groups': 'المجموعات',
+  'students.group_members': 'أعضاء المجموعات',
+  'students.whatsapp_groups': 'جروبات الواتساب',
+  'students.class_sessions': 'الحصص',
+  'students.audiences': 'مين بيحضر الحصص',
+  'students.schedule_pauses': 'إيقافات الحصص',
+  'students.slot_requests': 'طلبات الحصص',
+  'students.attendance': 'حضور الطلاب',
+  'students.exam_results': 'نتايج الامتحانات',
+  'students.flags': 'تحذيرات الطلاب',
+  'students.leaves': 'أجازات الطلاب',
+  'students.notes': 'ملاحظات الطلاب',
+  'students.announcements': 'إعلانات الأسر',
+  'students.change_requests': 'طلبات تعديل بيانات الطلاب',
+  'students.dismissal_requests': 'طلبات الفصل',
+  'students.care_notes': 'ملاحظات الرعاية',
+  'students.family_finance': 'الحالة المادية للأسرة',
+  'students.rules': 'قواعد الطلاب',
+  'students.rule_answers': 'موافقات الأسر على القواعد',
+  'students.feedback': 'فيد باك الطلاب',
+}
+const tableLabel = (t: string) => TABLE_NAME[t] ?? t
 
 async function readBackup(file: File): Promise<BackupFile> {
   const head = new Uint8Array(await file.slice(0, 2).arrayBuffer())
@@ -823,6 +912,8 @@ function SiteBackup() {
   const [pending, setPending] = useState<BackupFile | null>(null)
   const [confirmText, setConfirmText] = useState('')
   const [restoreStep, setRestoreStep] = useState('')
+  const [restoreRows, setRestoreRows] = useState<RestoreRow[]>([])
+  const [restoreResult, setRestoreResult] = useState<{ ok: boolean; message: string } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const download = async (xlsx?: boolean) => {
@@ -851,17 +942,27 @@ function SiteBackup() {
   const restore = useMutation({
     mutationFn: async () => {
       // Safety copy of what is there now, before replacing it.
+      setRestoreResult(null)
       setRestoreStep('بينزّل نسخة من اللي موجود')
       await downloadBackup()
-      return { counts: await restoreBackup(pending!, (t) => setRestoreStep(`بيرجّع الجداول ${t}`)) }
+      return restoreBackup(pending!, (rows) => {
+        setRestoreRows(rows)
+        const i = rows.findIndex((r) => r.status === 'doing')
+        const n = rows.filter((r) => r.status !== 'skipped').length
+        setRestoreStep(i < 0 ? 'بيخلّص' : `${i + 1} من ${n}: ${tableLabel(rows[i].table)}`)
+      })
     },
     onSettled: () => setRestoreStep(''),
-    onSuccess: (r) => {
-      toast.success(`اترجعت النسخة: ${r.counts.volunteers ?? 0} متطوع و${r.counts.participations ?? 0} مشاركة`)
-      setPending(null)
+    onSuccess: (rows) => {
+      const n = (t: string) => rows.find((r) => r.table === t)?.restored ?? 0
+      const skipped = rows.filter((r) => r.status === 'skipped').length
+      setRestoreResult({
+        ok: true,
+        message: `اترجعت النسخة: ${n('volunteers')} متطوع و${n('participations')} مشاركة و${n('students.students')} طالب.${skipped ? ` ${skipped} جدول في الملف مش في الموقع فاتخطّوا.` : ''}`,
+      })
       qc.invalidateQueries()
     },
-    onError: toastError,
+    onError: (e) => setRestoreResult({ ok: false, message: (e as { message?: string }).message ?? String(e) }),
   })
 
   return (
@@ -882,7 +983,16 @@ function SiteBackup() {
         <input ref={fileRef} type="file" accept=".gz,.json,.xlsx,application/json,application/gzip" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
       </div>
       {pending && (
-        <Modal open onClose={() => !restore.isPending && setPending(null)} title="استرجاع نسخة احتياطية">
+        <Modal
+          open
+          onClose={() => {
+            if (restore.isPending) return
+            setPending(null)
+            setRestoreRows([])
+            setRestoreResult(null)
+          }}
+          title="استرجاع نسخة احتياطية"
+        >
           <div className="space-y-4">
             <div className="rounded-xl bg-surface px-3 py-2 text-sm">
               <p className="font-semibold">النسخة دي اتعملت {fmtDateTime(pending.exported_at)}</p>
@@ -903,6 +1013,39 @@ function SiteBackup() {
               {restoreStep || 'استرجع النسخة'}
             </Button>
             {restore.isPending && <p className="text-xs text-muted">متقفلش الصفحة لحد ما يخلص.</p>}
+            {restoreResult && (
+              <p role="status" className={`rounded-xl px-3 py-2 text-sm ${restoreResult.ok ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>
+                {restoreResult.message}
+              </p>
+            )}
+            {restoreRows.length > 0 && (
+              <div className="max-h-72 overflow-y-auto rounded-xl border border-line text-sm">
+                <table className="w-full">
+                  <thead className="sticky top-0 bg-surface text-xs text-muted">
+                    <tr>
+                      <th className="px-2 py-1 text-start">الجدول</th>
+                      <th className="px-2 py-1 text-start">في الملف</th>
+                      <th className="px-2 py-1 text-start">اترجع</th>
+                      <th className="px-2 py-1 text-start">الحالة</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {restoreRows.map((r) => (
+                      <tr key={r.table} className="border-t border-line">
+                        <td className="px-2 py-1" title={r.table}>
+                          {tableLabel(r.table)}
+                        </td>
+                        <td className="px-2 py-1">{r.inFile.toLocaleString(locale)}</td>
+                        <td className="px-2 py-1">{r.restored.toLocaleString(locale)}</td>
+                        <td className={`px-2 py-1 ${r.status === 'failed' ? 'text-red-700' : r.status === 'ok' ? 'text-green-700' : 'text-muted'}`}>
+                          {{ waiting: 'مستني', doing: 'شغال…', ok: 'تمام', failed: `وقف: ${r.error ?? ''}`, skipped: 'مش في الموقع، اتخطّى' }[r.status]}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </Modal>
       )}
