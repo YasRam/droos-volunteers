@@ -102,7 +102,7 @@ function DataCard() {
         </Button>
         {canExport && !students && (
           <Button variant="ghost" size="sm" className="ms-auto" onClick={all} loading={busy === 'all'}>
-            <Download className="size-4" /> كله في ملف واحد
+            <Download className="size-4" /> المتطوعين والمتابعة والجدول في ملف
           </Button>
         )}
       </div>

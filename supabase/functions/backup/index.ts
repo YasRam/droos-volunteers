@@ -76,6 +76,8 @@ const TABLES: Record<string, string[]> = {
   'students.feedback': ['id'],
   volunteer_feedback: ['id'],
   profile_requests: ['id'],
+  backup_config: ['id'],
+  backup_runs: ['id'],
 }
 
 const PAGE = 1000
