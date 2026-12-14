@@ -6,7 +6,7 @@
 سيستم مجاني لـ«نشاط دروس التقوية – فرع إسكندرية» (جمعية رسالة، بالإنجليزي "Droos Taquia"): المتطوعين، المتابعة اليومية، الحصص، الطلاب وأسرهم. PWA عربي RTL.
 - الموقع: https://yasram.github.io/droos-volunteers/ (بينزل لوحده مع كل push على main بـ `.github/workflows/pages.yml`)
 - الكود: github.com/YasRam/droos-volunteers (فرع main)
-- Supabase: مشروع `zgutcilpeoiagcffgghd` (منظمة Droos Mng، ملك droosmng@gmail.com). المشروع القديم `vxeseshwjcnenddhiuby` اتمسح 12 ديسمبر 2026 واتعمل الجديد 13 ديسمبر ورجعت الداتا من نسخة درايف. y.r.a.elnobe اتشال من المنظمة (حد المشروعين المجانيين).
+- Supabase: مشروع `zgutcilpeoiagcffgghd` (منظمة Droos Mng، ملك droosmng@gmail.com). المشروع القديم `vxeseshwjcnenddhiuby` اتمسح 12 ديسمبر 2026 واتعمل الجديد 13 ديسمبر ورجعت الداتا من نسخة درايف. y.r.a.elnobe اتشال من المنظمة (حد المشروعين المجانيين). إعدادات لازمة في أي مشروع جديد: Data API ← Exposed schemas فيها `students`؛ Auth ← Site URL و Redirect `https://yasram.github.io/droos-volunteers/**`؛ Google provider؛ edge functions (backup و account من غير Verify JWT).
 - صاحب الشغل: ياسر (y.r.a.elnobe@gmail.com). **كلّمه بالعامية المصرية**، الكود والأسماء التقنية إنجليزي، والرد نقط قصيرة: اتعمل إيه وفين في الموقع.
 
 ## التوثيق (Claude artifacts — حدّثهم)

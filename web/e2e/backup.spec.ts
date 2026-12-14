@@ -5,7 +5,7 @@ import { login, watch } from './helpers'
 
 // Runs after every other test (its own project): restoring replaces the whole database.
 test('download a backup of the whole site and restore it', async ({ page }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(300_000)
   const problems = watch(page)
   await login(page)
   await page.goto('/admin?tab=data')
@@ -24,8 +24,16 @@ test('download a backup of the whole site and restore it', async ({ page }) => {
   const safety = page.waitForEvent('download', { timeout: 120_000 })
   await page.getByRole('button', { name: 'استرجع النسخة' }).click()
   await safety
-  await expect(page.locator('[data-sonner-toast]').getByText(/اترجعت النسخة/)).toBeVisible({ timeout: 120_000 })
+  await expect(page.getByRole('status').getByText(/اترجعت النسخة/)).toBeVisible({ timeout: 120_000 })
+  await expect(page.getByText(/^وقف:/)).toHaveCount(0)
   await page.goto('/volunteers')
   await expect(page.getByText('سارة محمد علي حسن').first()).toBeVisible({ timeout: 20_000 })
+  await page.goto('/students')
+  await expect(page.getByRole('heading', { name: 'الطلاب' }).first()).toBeVisible()
+
+  // the same backup as one Excel file
+  await page.goto('/admin?tab=data')
+  const [xlsx] = await Promise.all([page.waitForEvent('download', { timeout: 120_000 }), page.getByRole('button', { name: 'نسخة Excel' }).click()])
+  expect(xlsx.suggestedFilename()).toMatch(/^droos-backup-.*\.xlsx$/)
   expect(problems, problems.join('\n')).toEqual([])
 })
